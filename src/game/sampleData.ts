@@ -1,9 +1,10 @@
 // 샘플 데이터 (공공데이터를 받기 전 화면 개발용)
-// 역 좌표는 실제 위치 근처의 대략값이고, 소요 시간·배차 간격·버스 노선은 임의로 만든 값이다.
+// 역·출구 좌표는 OpenStreetMap 실측값(data/osmSubway.ts). 소요 시간·배차 간격·버스 노선은 임의로 만든 값이다.
 // 공공데이터 수집 스크립트가 준비되면 DB(stops, routes, route_stops, segment_times, headways)로 대체한다.
 
 import { offsetPoint, type LatLng } from './geo';
 import type { TransitMode } from './fares';
+import { OSM_EXITS, OSM_STATIONS } from './data/osmSubway';
 
 export type DataStop = {
   id: string;
@@ -42,40 +43,46 @@ export type Problem = {
   timeLimitSec: number;
 };
 
-const station = (id: string, name: string, lat: number, lng: number): DataStop => ({
-  id,
+const STATION_IDS: Record<string, string> = {
+  교대: 's-gyodae',
+  강남: 's-gangnam',
+  역삼: 's-yeoksam',
+  선릉: 's-seolleung',
+  삼성: 's-samseong',
+};
+
+const stations: DataStop[] = OSM_STATIONS.map(([name, lat, lng]) => ({
+  id: STATION_IDS[name],
   kind: 'subway_station',
   name,
   position: { lat, lng },
+}));
+
+// 실제 출구 (OpenStreetMap). 출구 정보가 없는 역은 샘플 출구 2개를 둔다.
+const exits: DataStop[] = stations.flatMap((s) => {
+  const real = OSM_EXITS.filter(([name]) => name === s.name);
+  if (real.length > 0) {
+    return real.map(([, no, lat, lng]) => ({
+      id: `${s.id}-x${no}`,
+      kind: 'subway_entrance' as const,
+      name: `${s.name}역 ${no}번 출구`,
+      position: { lat, lng },
+      parentId: s.id,
+      exitNo: no,
+    }));
+  }
+  return [
+    { no: '1', bearing: 340 },
+    { no: '2', bearing: 160 },
+  ].map(({ no, bearing }) => ({
+    id: `${s.id}-x${no}`,
+    kind: 'subway_entrance' as const,
+    name: `${s.name}역 ${no}번 출구 (샘플 위치)`,
+    position: offsetPoint(s.position, bearing, 90),
+    parentId: s.id,
+    exitNo: no,
+  }));
 });
-
-const stations = [
-  station('s-gyodae', '교대', 37.49343, 127.01412),
-  station('s-gangnam', '강남', 37.49795, 127.02764),
-  station('s-yeoksam', '역삼', 37.50065, 127.03643),
-  station('s-seolleung', '선릉', 37.50449, 127.04898),
-  station('s-samseong', '삼성', 37.50882, 127.06318),
-];
-
-// 역마다 출구 2개 (북쪽, 남쪽) — 샘플
-const exits: DataStop[] = stations.flatMap((s) => [
-  {
-    id: `${s.id}-x1`,
-    kind: 'subway_entrance' as const,
-    name: `${s.name}역 1번 출구`,
-    position: offsetPoint(s.position, 340, 90),
-    parentId: s.id,
-    exitNo: '1',
-  },
-  {
-    id: `${s.id}-x2`,
-    kind: 'subway_entrance' as const,
-    name: `${s.name}역 2번 출구`,
-    position: offsetPoint(s.position, 160, 90),
-    parentId: s.id,
-    exitNo: '2',
-  },
-]);
 
 // 테헤란로 샘플 버스 정류장 (역에서 북쪽 60m)
 const busStops: DataStop[] = stations.slice(1).map((s) => ({

@@ -38,27 +38,26 @@ const MiniMap = dynamic(() => import('./MiniMap'), { ssr: false });
 const data = SAMPLE_DATA;
 const problem = SAMPLE_PROBLEM;
 
-// 정류장·역·도착지 마커는 판 내내 바뀌지 않으므로 한 번만 만든다
-const STOP_MARKERS: MapMarker[] = data.stops
-  .filter((s) => s.kind !== 'subway_entrance')
-  .map((s) => ({
-    id: s.id,
-    position: s.position,
-    kind: s.kind === 'bus_stop' ? ('bus' as const) : ('subway' as const),
-    label: s.name,
-  }));
+// 정류장·역·출구 마커는 판 내내 바뀌지 않으므로 한 번만 만든다
+const stationMarkers = (exitKind: 'exit' | 'exitDot'): MapMarker[] =>
+  data.stops.map((s) => {
+    if (s.kind === 'subway_entrance')
+      return { id: s.id, position: s.position, kind: exitKind, badge: exitKind === 'exit' ? s.exitNo : undefined, label: s.name };
+    if (s.kind === 'bus_stop') return { id: s.id, position: s.position, kind: 'bus', label: `${s.name} (샘플 노선)` };
+    return { id: s.id, position: s.position, kind: 'subway', label: `${s.name}역 (2호선)` };
+  });
+/** 미니맵: 출구는 작은 점 */
+const STOP_MARKERS = stationMarkers('exitDot');
+/** 큰 지도: 출구마다 번호 표시 */
+const BIG_STOP_MARKERS = stationMarkers('exit');
+const DEST_MARKER: MapMarker = {
+  id: 'dest',
+  position: problem.destination,
+  kind: 'destination',
+  label: `도착지 · ${problem.destinationName}`,
+};
+const STATIC_MARKERS: MapMarker[] = [...STOP_MARKERS, DEST_MARKER];
 const START_DISTANCE = distanceMeters(problem.start, problem.destination);
-const STATIC_MARKERS: MapMarker[] = [
-  ...data.stops
-    .filter((s) => s.kind !== 'subway_entrance')
-    .map((s) => ({
-      id: s.id,
-      position: s.position,
-      kind: s.kind === 'bus_stop' ? ('bus' as const) : ('subway' as const),
-      label: s.name,
-    })),
-  { id: 'dest', position: problem.destination, kind: 'destination', label: problem.destinationName },
-];
 
 /** 일정 간격으로 현재 시각을 돌려준다. 이 훅을 쓰는 작은 컴포넌트만 다시 그려진다. */
 function useNow(intervalMs: number) {
@@ -154,9 +153,20 @@ export default function GameClient() {
     [pins],
   );
   const progress = Math.max(0, 1 - distanceMeters(position, problem.destination) / START_DISTANCE);
+  const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
   const bigMapMarkers: MapMarker[] = useMemo(
-    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading, variant: 'cone' }],
-    [pinMarkers, position, heading],
+    () => [
+      ...BIG_STOP_MARKERS,
+      { ...DEST_MARKER, label: `${DEST_MARKER.label} · ${fmtDist(distanceMeters(position, problem.destination))}` },
+      ...(pins ?? []).map((p, i) => ({
+        id: `pin-${i}`,
+        position: p,
+        kind: 'pin' as const,
+        label: `핑 · ${fmtDist(distanceMeters(position, p))}`,
+      })),
+      { id: 'me', position, kind: 'me', heading, variant: 'cone', label: '내 위치' },
+    ],
+    [pins, position, heading],
   );
 
   // 나침반·로드뷰에 띄울 표시 (핑이 바뀔 때만 새로 만든다)
@@ -252,17 +262,19 @@ export default function GameClient() {
       {/* 출구 선택 */}
       {state.phase.kind === 'exit_select' && (
         <Modal title="어느 출구로 나갈까요?">
-          <div className="grid gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {exitsOf(data, state.phase.stationId).map((x) => (
               <button
                 key={x.id}
+                title={x.name}
                 onClick={() => setState((s) => (s ? chooseExit(s, data, x.id, Date.now()) : s))}
-                className="rounded-lg bg-neutral-800 px-4 py-3 text-left hover:bg-neutral-700"
+                className="rounded-lg bg-neutral-800 px-3 py-3 font-semibold hover:bg-green-700"
               >
-                {x.name}
+                {x.exitNo}번
               </button>
             ))}
           </div>
+          <p className="mt-3 text-xs text-neutral-400">Tab을 누르면 지도에서 출구 위치를 볼 수 있어요.</p>
         </Modal>
       )}
 

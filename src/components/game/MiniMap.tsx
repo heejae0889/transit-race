@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
+import { Map as MapLibreMap, Marker, Popup, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLng } from '@/game/geo';
 
@@ -11,8 +11,11 @@ setWorkerUrl('/maplibre-gl-worker.mjs');
 export type MapMarker = {
   id: string;
   position: LatLng;
-  kind: 'me' | 'opponent' | 'destination' | 'pin' | 'subway' | 'bus';
+  kind: 'me' | 'opponent' | 'destination' | 'pin' | 'subway' | 'bus' | 'exit' | 'exitDot';
+  /** 큰 지도에서 누르면 보여 줄 이름 */
   label?: string;
+  /** 마커 안에 쓸 짧은 글자 (출구 번호) */
+  badge?: string;
   /** 바라보는 방향 (도, 0 = 북). 있으면 방향 표시를 그린다 */
   heading?: number;
   /** cone = 지도 앱식 부채꼴, arrow = GTA식 흰 화살표 */
@@ -84,6 +87,8 @@ const MARKER_STYLE: Record<MapMarker['kind'], string> = {
   pin: 'width:12px;height:12px;border-radius:50%;background:#a855f7;border:2px solid #fff',
   subway: 'width:12px;height:12px;border-radius:3px;background:#16a34a;border:2px solid #fff',
   bus: 'width:12px;height:12px;border-radius:3px;background:#2563eb;border:2px solid #fff',
+  exit: 'min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:#16a34a;border:2px solid #fff;color:#fff;font:700 10px/14px system-ui;text-align:center',
+  exitDot: 'width:7px;height:7px;border-radius:50%;background:#16a34a;border:1px solid #fff',
 };
 
 export default function MiniMap({
@@ -154,9 +159,13 @@ export default function MiniMap({
     });
   }, [center.lat, center.lng, follow, bearing, padTop]);
 
+  const interactiveRef = useRef(interactive);
+  const labelRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
+
   useEffect(() => {
     const m = map.current;
     if (!m) return;
+    labelRef.current = new globalThis.Map(markers.filter((x) => x.label).map((x) => [x.id, x.label!]));
     const refs = markerRefs.current;
     const seen = new Set<string>();
     for (const mk of markers) {
@@ -169,8 +178,21 @@ export default function MiniMap({
         } else {
           node = document.createElement('div');
           node.style.cssText = MARKER_STYLE[mk.kind];
+          if (mk.badge) node.textContent = mk.badge;
         }
-        if (mk.label) node.title = mk.label;
+        // 큰 지도(조작 가능)에서는 마커를 누르면 이름을 보여 준다
+        if (mk.label && interactiveRef.current) {
+          node.style.cursor = 'pointer';
+          node.style.pointerEvents = 'auto';
+          node.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const label = labelRef.current.get(mk.id) ?? mk.label!;
+            new Popup({ closeButton: false, offset: 14, className: 'transit-popup' })
+              .setLngLat(markerRefs.current.get(mk.id)!.getLngLat())
+              .setText(label)
+              .addTo(m);
+          });
+        }
         marker = new Marker({ element: node, rotationAlignment: 'map', rotation: mk.heading ?? 0 })
           .setLngLat([mk.position.lng, mk.position.lat])
           .addTo(m);

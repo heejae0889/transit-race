@@ -22,7 +22,7 @@ describe('engine: 샘플 문제 한 판', () => {
     expect(boardingOptions(s.position, SAMPLE_DATA)).toHaveLength(0);
 
     // 강남역 1번 출구 쪽으로 걸어가기
-    const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x1')!;
+    const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x11')!;
     let now = T0;
     for (let i = 0; i < 20 && distanceMeters(s.position, exit.position) > 20; i++) {
       s = { ...s, heading: bearingDeg(s.position, exit.position) };
@@ -57,17 +57,20 @@ describe('engine: 샘플 문제 한 판', () => {
     s = tick(s, SAMPLE_DATA, now + 5600);
     expect(s.phase.kind).toBe('exit_select');
 
-    // 1번 출구(북쪽)로 나오면 도착지(선릉 북쪽 150m)에 더 가깝다
+    // 선릉역 실제 출구 10개 중 도착지에 가장 가까운 출구로 나오기
     const exits = exitsOf(SAMPLE_DATA, 's-seolleung');
-    expect(exits).toHaveLength(2);
-    s = chooseExit(s, SAMPLE_DATA, 's-seolleung-x1', now + 6000);
+    expect(exits).toHaveLength(10);
+    const best = [...exits].sort(
+      (a, b) => distanceMeters(a.position, SAMPLE_PROBLEM.destination) - distanceMeters(b.position, SAMPLE_PROBLEM.destination),
+    )[0];
+    s = chooseExit(s, SAMPLE_DATA, best.id, now + 6000);
     expect(s.phase.kind).toBe('walking');
     expect(distanceMeters(s.position, SAMPLE_PROBLEM.destination)).toBeLessThan(150);
   });
 
   it('돈이 부족하면 탈 수 없고 카드 상태도 그대로다', () => {
     let s = createGame({ ...SAMPLE_PROBLEM, budget: 1000 }, T0);
-    const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x1')!;
+    const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x11')!;
     s = { ...s, position: exit.position };
     const opt = boardingOptions(s.position, SAMPLE_DATA)[0];
     const r = board(s, SAMPLE_DATA, { routeId: opt.route.id, direction: opt.direction, fromIndex: opt.fromIndex, toIndex: opt.fromIndex + 1 }, T0);

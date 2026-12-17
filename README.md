@@ -46,3 +46,8 @@ Supabase 대시보드 > SQL Editor에 `supabase/migrations/0001_init.sql` 내용
 - 카카오 API 결과(로드뷰, 장소 검색 등)는 저장하지 않는다. DB에는 공공데이터만 쌓는다.
 - 실시간 위치와 채팅은 Supabase Realtime 채널로 주고받고, 테이블에는 리플레이용 이벤트만 남긴다.
 - 정류장·노선은 전국 공용 테이블이다. 지역(region)은 문제를 내는 구역일 뿐이다.
+
+## 데이터 출처
+
+- 지하철역·출구 좌표 (`src/game/data/osmSubway.ts`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
+- 미니맵 지도: © OpenStreetMap contributors
