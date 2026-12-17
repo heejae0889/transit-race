@@ -159,11 +159,12 @@ export default function GameClient() {
         )}
       </div>
 
-      {/* 위쪽: 상태 바 + 나침반 */}
-      <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2">
-        <StatusBar state={state} />
-        {!ride && <CompassBar position={state.position} heading={state.heading} targets={targets} />}
-      </div>
+      {/* 맨 위: 얇은 나침반 */}
+      {!ride && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+          <CompassBar position={state.position} heading={state.heading} targets={targets} />
+        </div>
+      )}
 
       {/* 이동 안내 */}
       {state.phase.kind === 'walking' && (
@@ -174,6 +175,9 @@ export default function GameClient() {
 
       {/* 오른쪽: 휴대폰 */}
       <div className="absolute bottom-4 right-4 z-20 h-[calc(50vh-1rem)] min-h-[360px] w-[300px]">
+        <div className="absolute -top-9 left-0">
+          <RemainingTime state={state} />
+        </div>
         <PhonePanel
           center={state.position}
           markers={phoneMarkers}
@@ -233,20 +237,14 @@ export default function GameClient() {
   );
 }
 
-/** 게임 시계·남은 시간·돈. 0.25초마다 이 부분만 다시 그린다. */
-function StatusBar({ state }: { state: GameState }) {
+/** 남은 시간 (휴대폰 왼쪽 위). 0.25초마다 이 부분만 다시 그린다. */
+function RemainingTime({ state }: { state: GameState }) {
   const now = useNow(250);
   const end = state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : now;
-  const elapsed = elapsedSeconds(state, end);
-  const remaining = Math.max(0, state.problem.timeLimitSec - elapsed);
+  const remaining = Math.max(0, state.problem.timeLimitSec - elapsedSeconds(state, end));
   return (
-    <div className="pointer-events-auto flex items-center gap-4 rounded-lg bg-black/60 px-4 py-2 text-sm backdrop-blur">
-      <span className="font-semibold">{gameClockLabel(problem.startMinute, elapsed, state.ratio)}</span>
-      <span>
-        남은 시간 {Math.floor(remaining / 60)}:{String(Math.floor(remaining % 60)).padStart(2, '0')}
-      </span>
-      <span>{state.money.toLocaleString()}원</span>
-      <span className="text-neutral-400">상대: 연결 전</span>
+    <div className={`rounded-lg bg-black/60 px-3 py-1.5 text-sm font-semibold backdrop-blur ${remaining < 60 ? 'text-rose-400' : ''}`}>
+      남은 시간 {Math.floor(remaining / 60)}:{String(Math.floor(remaining % 60)).padStart(2, '0')}
     </div>
   );
 }

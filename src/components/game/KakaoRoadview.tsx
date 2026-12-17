@@ -63,19 +63,26 @@ function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
     const kakao = window.kakao;
     if (!kakao || !rv.current) return;
     const currentId = rv.current.getPanoId();
-    // 후보 지점들을 한꺼번에 물어보고, 가까운 순서대로 지금 사진이 아닌 첫 사진으로 간다
-    const tries = [0, 4, 8, 12, 18].map((extra) => {
-      const d = distance + extra;
+    // 후보 거리: 누른 지점 → (가까이 누른 경우) 조금 더 앞 → 점점 가까운 쪽.
+    // 멀리 누른 지점이 건물 안처럼 사진이 없는 곳이면, 같은 방향에서 누른 곳에 가장 가까운 사진으로 간다.
+    const distances = [
+      distance,
+      ...(distance < 15 ? [distance + 4, distance + 8, distance + 12] : []),
+      ...[0.85, 0.7, 0.55, 0.4, 0.28, 0.18].map((f) => distance * f).filter((d) => d >= 5),
+    ];
+    const lookups = distances.map((d) => {
       const target = offsetPoint(from, bearing, d);
       const latlng = new kakao.maps.LatLng(target.lat, target.lng);
       return new Promise<{ panoId: number | null; latlng: any }>((resolve) =>
-        client.current.getNearestPanoId(latlng, Math.max(8, d * 0.3), (panoId: number | null) => resolve({ panoId, latlng })),
+        client.current.getNearestPanoId(latlng, Math.max(10, d * 0.25), (panoId: number | null) =>
+          resolve({ panoId, latlng }),
+        ),
       );
     });
-    Promise.all(tries).then((results) => {
+    Promise.all(lookups).then((results) => {
       const hit = results.find((r) => r.panoId && r.panoId !== currentId);
       if (hit) rv.current.setPanoId(hit.panoId, hit.latlng);
-      else setError('그쪽에는 로드뷰가 없어요. 다른 곳을 더블클릭해 보세요.');
+      else setError('그쪽으로는 갈 수 있는 로드뷰가 없어요. 도로 쪽을 더블클릭해 보세요.');
     });
   };
 

@@ -20,36 +20,39 @@ const TICKS = [
 
 const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
 
-/** 배그식 나침반 바: 핑과 도착지의 방향·거리 */
+/** 얇은 한 줄 나침반: 방위 글자와 도착지·핑 표시를 같은 줄에 */
 export default function CompassBar({ position, heading, targets }: Props) {
   return (
-    <div className="relative mx-auto h-14 w-[min(560px,70vw)] overflow-hidden rounded-lg bg-black/55 backdrop-blur">
+    <div className="relative mx-auto h-7 w-[min(640px,70vw)] overflow-hidden rounded-b-md bg-black/50 backdrop-blur">
+      <div className="absolute left-1/2 top-0 h-1.5 w-px bg-white" />
       {TICKS.map((t) => {
         const rel = normalizeAngle(t.deg - heading);
         if (Math.abs(rel) > FOV / 2) return null;
-        const x = (rel + FOV / 2) / FOV;
         return (
           <span
             key={t.label}
-            className="absolute top-1 -translate-x-1/2 text-xs font-semibold text-white/80"
-            style={{ left: `${x * 100}%` }}
+            className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-[11px] font-semibold text-white/60"
+            style={{ left: `${((rel + FOV / 2) / FOV) * 100}%` }}
           >
             {t.label}
           </span>
         );
       })}
-      <div className="absolute left-1/2 top-0 h-2 w-px bg-white" />
       {targets.map((t) => {
         const c = compassMarker(position, t.position, heading, FOV);
         return (
-          <div
+          <span
             key={t.id}
-            className="absolute bottom-1 -translate-x-1/2 text-center text-[11px] font-semibold leading-tight"
-            style={{ left: `${(0.07 + c.x * 0.86) * 100}%`, color: t.color, opacity: c.inView ? 1 : 0.55 }}
+            className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded px-1 text-[11px] font-bold"
+            style={{
+              left: `${(0.06 + c.x * 0.88) * 100}%`,
+              color: t.color,
+              background: 'rgba(0,0,0,.65)',
+              opacity: c.inView ? 1 : 0.55,
+            }}
           >
-            <div>▼ {t.label}</div>
-            <div className="text-white/90">{fmt(c.distance)}</div>
-          </div>
+            ◆ {t.label} {fmt(c.distance)}
+          </span>
         );
       })}
     </div>
