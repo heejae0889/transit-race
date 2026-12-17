@@ -42,9 +42,13 @@ export type RoomSnapshot = {
   round: RoomRound | null; // 방의 가장 최근 판
 };
 
+/** 실시간 위치 (자주 바뀌어서 방 상태가 아니라 가벼운 broadcast로 흘려보낸다) */
+export type PositionMsg = { id: string; roundNo: number; lat: number; lng: number; at: number };
+
 export interface RoomTransport {
-  connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void): Promise<void>;
+  connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void, onPosition: (p: PositionMsg) => void): Promise<void>;
   update(meta: PlayerMeta): Promise<void>;
+  sendPosition(p: PositionMsg): void;
   leave(): Promise<void>;
   readonly kind: 'supabase' | 'local';
 }
@@ -91,15 +95,18 @@ class SupabaseTransport implements RoomTransport {
     private key: string,
   ) {}
 
-  async connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void) {
+  async connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void, onPosition: (p: PositionMsg) => void) {
     // 연결마다 따로 만든다: 같은 채널 이름을 다른 연결과 나눠 쓰지 않게 (개발 모드는 연결·해제를 두 번 한다).
     // 로그인을 쓰지 않으니 세션은 저장하지 않고, 저장소 이름도 연결마다 달리해 '같은 저장소 키' 경고를 없앤다
     const client = createClient(this.url, this.key, {
       auth: { persistSession: false, autoRefreshToken: false, storageKey: `transit-race-${this.myId}-${Date.now()}` },
     });
     this.client = client;
-    const ch = client.channel(`transit-race:room:${this.code}`, { config: { presence: { key: this.myId } } });
+    const ch = client.channel(`transit-race:room:${this.code}`, {
+      config: { presence: { key: this.myId }, broadcast: { self: false } },
+    });
     this.channel = ch;
+    ch.on('broadcast', { event: 'pos' }, ({ payload }) => onPosition(payload as PositionMsg));
     ch.on('presence', { event: 'sync' }, () => {
       const state = ch.presenceState<PlayerMeta>();
       onChange(Object.entries(state).map(([id, metas]) => ({ ...(metas[0] as unknown as PlayerMeta), id })));
@@ -118,6 +125,9 @@ class SupabaseTransport implements RoomTransport {
   async update(meta: PlayerMeta) {
     await this.channel?.track(meta);
   }
+  sendPosition(p: PositionMsg) {
+    void this.channel?.send({ type: 'broadcast', event: 'pos', payload: p });
+  }
   async leave() {
     if (!this.channel) return;
     const ch = this.channel;
@@ -131,7 +141,11 @@ class SupabaseTransport implements RoomTransport {
 }
 
 // ---------- 같은 브라우저의 탭끼리 (개발·테스트용) ----------
-type LocalMsg = { type: 'meta'; id: string; meta: PlayerMeta } | { type: 'bye'; id: string } | { type: 'hello'; id: string };
+type LocalMsg =
+  | { type: 'meta'; id: string; meta: PlayerMeta }
+  | { type: 'bye'; id: string }
+  | { type: 'hello'; id: string }
+  | { type: 'pos'; pos: PositionMsg };
 
 class LocalTransport implements RoomTransport {
   readonly kind = 'local' as const;
@@ -140,6 +154,7 @@ class LocalTransport implements RoomTransport {
   private me: PlayerMeta | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private onChange: ((players: RoomPlayer[]) => void) | null = null;
+  private onPosition: ((p: PositionMsg) => void) | null = null;
   constructor(
     private code: string,
     private myId: string,
@@ -154,13 +169,15 @@ class LocalTransport implements RoomTransport {
     this.bc?.postMessage(msg);
   }
 
-  async connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void) {
+  async connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void, onPosition: (p: PositionMsg) => void) {
     this.onChange = onChange;
+    this.onPosition = onPosition;
     this.me = meta;
     this.peers.set(this.myId, { meta, seen: Date.now() });
     this.bc = new BroadcastChannel(`transit-race:room:${this.code}`);
     this.bc.onmessage = (e: MessageEvent<LocalMsg>) => {
       const m = e.data;
+      if (m.type === 'pos') return this.onPosition?.(m.pos);
       if (m.type === 'bye') this.peers.delete(m.id);
       else if (m.type === 'hello') {
         if (this.me) this.send({ type: 'meta', id: this.myId, meta: this.me });
@@ -182,6 +199,9 @@ class LocalTransport implements RoomTransport {
     this.peers.set(this.myId, { meta, seen: Date.now() });
     this.send({ type: 'meta', id: this.myId, meta });
     this.emit();
+  }
+  sendPosition(p: PositionMsg) {
+    this.send({ type: 'pos', pos: p });
   }
   async leave() {
     this.send({ type: 'bye', id: this.myId });

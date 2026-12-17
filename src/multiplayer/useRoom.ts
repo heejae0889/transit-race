@@ -2,7 +2,17 @@
 
 // 방 상태를 React에서 쓰는 훅: 연결, 내 상태(meta) 보내기, 방 상태(snapshot) 받기
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { makeTransport, myPlayerId, transportKind, snapshot, type PlayerMeta, type PlayerResult, type RoomPlayer, type RoomTransport } from './room';
+import {
+  makeTransport,
+  myPlayerId,
+  transportKind,
+  snapshot,
+  type PlayerMeta,
+  type PlayerResult,
+  type PositionMsg,
+  type RoomPlayer,
+  type RoomTransport,
+} from './room';
 
 const NAME_KEY = 'transit-race:name';
 export function loadName(): string {
@@ -31,6 +41,8 @@ export function useRoom(code: string) {
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   // 한 번이라도 본 사람의 마지막 상태 (판 도중에 나간 사람을 알아보려고)
   const [everSeen, setEverSeen] = useState<Record<string, RoomPlayer>>({});
+  // 상대들의 마지막 실시간 위치
+  const [positions, setPositions] = useState<Record<string, PositionMsg>>({});
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [error, setError] = useState<string | null>(null);
   const transport = useRef<RoomTransport | null>(null);
@@ -47,7 +59,9 @@ export function useRoom(code: string) {
         return next;
       });
     };
-    t.connect(metaRef.current, onChange)
+    const onPosition = (p: PositionMsg) =>
+      setPositions((prev) => (prev[p.id] && prev[p.id].at >= p.at ? prev : { ...prev, [p.id]: p }));
+    t.connect(metaRef.current, onChange, onPosition)
       .then(() => setStatus('connected'))
       .catch((e: Error) => {
         setStatus('error');
@@ -100,8 +114,32 @@ export function useRoom(code: string) {
     [update],
   );
 
+  // 내 위치 보내기: 너무 잦지 않게 0.3초에 한 번까지 (마지막 위치는 꼭 보낸다)
+  const lastSent = useRef(0);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef<PositionMsg | null>(null);
+  const sendPosition = useCallback(
+    (lat: number, lng: number) => {
+      const roundNo = metaRef.current.round?.no;
+      if (!roundNo) return;
+      latest.current = { id: myId, roundNo, lat, lng, at: Date.now() };
+      const flush = () => {
+        pending.current = null;
+        if (!latest.current) return;
+        lastSent.current = Date.now();
+        transport.current?.sendPosition(latest.current);
+      };
+      const wait = 300 - (Date.now() - lastSent.current);
+      if (wait <= 0) flush();
+      else if (!pending.current) pending.current = setTimeout(flush, wait);
+    },
+    [myId],
+  );
+
   return {
     myId,
+    positions,
+    sendPosition,
     meta,
     snap,
     everSeen,

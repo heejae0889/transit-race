@@ -17,7 +17,7 @@ const EDGE = 10; // 테두리 안쪽 여백 (px)
 const CX = W / 2;
 const CY = H / 2 + PAD_TOP / 2;
 
-export type RadarTarget = { id: string; position: LatLng; kind: 'destination' | 'pin' };
+export type RadarTarget = { id: string; position: LatLng; kind: 'destination' | 'pin' | 'opponent' };
 
 type Props = {
   position: LatLng;
@@ -28,6 +28,8 @@ type Props = {
   targets: RadarTarget[];
   /** 출발지 → 도착지 진행률 (0~1) */
   progress: number;
+  /** 멀티플레이: 상대들의 진행률 (빨간 눈금) */
+  others?: number[];
   timerStart: number;
   timerLimitSec: number;
   timerEnd: number | null;
@@ -107,14 +109,16 @@ function TargetIcon({ kind, x, y, edge }: { kind: RadarTarget['kind']; x: number
   const style: React.CSSProperties =
     kind === 'destination'
       ? { width: size, height: size, background: '#facc15', border: '2px solid #111', transform: 'translate(-50%,-50%) rotate(45deg)' }
-      : { width: size, height: size, background: '#a855f7', border: '2px solid #fff', borderRadius: '50%', transform: 'translate(-50%,-50%)' };
+      : kind === 'opponent'
+        ? { width: size, height: size, background: '#f43f5e', border: '2px solid #fff', borderRadius: '50%', transform: 'translate(-50%,-50%)', boxShadow: '0 0 0 2px rgba(244,63,94,0.35)' }
+        : { width: size, height: size, background: '#a855f7', border: '2px solid #fff', borderRadius: '50%', transform: 'translate(-50%,-50%)' };
   return <div className="absolute" style={{ left: x, top: y, opacity: edge ? 0.85 : 1, ...style }} />;
 }
 
-export type HudProps = Pick<Props, 'timerStart' | 'timerLimitSec' | 'timerEnd' | 'money' | 'budget' | 'progress'>;
+export type HudProps = Pick<Props, 'timerStart' | 'timerLimitSec' | 'timerEnd' | 'money' | 'budget' | 'progress' | 'others'>;
 
-/** 아래 막대: 초록 = 남은 시간, 파랑 = 교통카드 잔액, 노랑 = 레이스 진행률 (상대 눈금은 실시간 대전 때 추가) */
-export function Hud({ timerStart, timerLimitSec, timerEnd, money, budget, progress }: HudProps) {
+/** 아래 막대: 초록 = 남은 시간, 파랑 = 교통카드 잔액, 노랑 = 레이스 진행률 (빨간 눈금 = 상대) */
+export function Hud({ timerStart, timerLimitSec, timerEnd, money, budget, progress, others }: HudProps) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (timerEnd !== null) return;
@@ -128,7 +132,7 @@ export function Hud({ timerStart, timerLimitSec, timerEnd, money, budget, progre
     <div className="mt-1 flex h-[18px] gap-[3px] bg-black/70 p-[3px]">
       <Bar flex={2} fill={remaining / timerLimitSec} color={remaining < 60 ? '#ef4444' : '#5cb85c'} text={timeText} />
       <Bar flex={1} fill={budget > 0 ? money / budget : 0} color="#3b82c4" text={`${money.toLocaleString()}원`} />
-      <ProgressBar progress={progress} />
+      <ProgressBar progress={progress} others={others} />
     </div>
   );
 }
@@ -144,12 +148,16 @@ function Bar({ flex, fill, color, text }: { flex: number; fill: number; color: s
   );
 }
 
-/** 레이스 진행 막대: 노란 채움 = 내 진행률, 흰 눈금 = 나 (상대는 빨간 눈금으로 추가 예정) */
-function ProgressBar({ progress }: { progress: number }) {
+/** 레이스 진행 막대: 노란 채움 = 내 진행률, 흰 눈금 = 나, 빨간 눈금 = 상대 */
+function ProgressBar({ progress, others = [] }: { progress: number; others?: number[] }) {
   const p = Math.max(0, Math.min(1, progress));
+  const clamp = (x: number) => Math.max(0, Math.min(1, x));
   return (
     <div className="relative flex-1 overflow-hidden" style={{ background: '#d4a72c40' }} title="도착지까지 진행률">
       <div className="absolute inset-y-0 left-0" style={{ width: `${p * 100}%`, background: '#d4a72c' }} />
+      {others.map((o, i) => (
+        <div key={i} className="absolute inset-y-0 w-[3px] bg-rose-500" style={{ left: `calc(${clamp(o) * 100}% - 1.5px)` }} />
+      ))}
       <div className="absolute inset-y-0 w-[2px] bg-white" style={{ left: `calc(${p * 100}% - 1px)` }} />
       <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold leading-none text-white [text-shadow:0_0_2px_#000]">
         {Math.round(p * 100)}%

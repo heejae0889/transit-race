@@ -84,6 +84,10 @@ export type RoomProps = {
   nextRoundBusy: boolean;
   /** 같이 출발한 상대가 모두 나가거나 포기함 → 아직 달리는 나는 바로 이긴다 */
   autoWin: boolean;
+  /** 아직 달리는 상대들의 실시간 위치 */
+  opponents: { id: string; name: string; position: LatLng }[];
+  /** 내 위치를 방에 알린다 */
+  onPosition: (lat: number, lng: number) => void;
 };
 
 export default function GameClient({ room }: { room?: RoomProps } = {}) {
@@ -150,7 +154,8 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         setState((s) => {
           if (!s) return s;
           const now = Date.now();
-          return autoWinRef.current ? winByForfeit(s, now) : tick(s, data, now);
+          // 자동 승리는 출발한 뒤에만 (카운트다운 중에는 아님)
+          return autoWinRef.current && now >= s.startedAt ? winByForfeit(s, now) : tick(s, data, now);
         }),
       100,
     );
@@ -170,6 +175,22 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  // 멀티플레이: 내 위치가 바뀌면 방에 알리고, 놓친 사람을 위해 4초마다 한 번씩 다시 알린다
+  const onPosition = room?.onPosition;
+  const myLat = state?.position.lat;
+  const myLng = state?.position.lng;
+  useEffect(() => {
+    if (onPosition && myLat !== undefined && myLng !== undefined) onPosition(myLat, myLng);
+  }, [onPosition, myLat, myLng]);
+  useEffect(() => {
+    if (!onPosition) return;
+    const id = setInterval(() => {
+      const s = stateRef.current;
+      if (s && !isOver(s.phase)) onPosition(s.position.lat, s.position.lng);
+    }, 4000);
+    return () => clearInterval(id);
+  }, [onPosition]);
   const onBoard = useCallback((o: BoardingOption, toIndex: number) => {
     const s = stateRef.current;
     if (!s) return;
@@ -251,14 +272,18 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
     () => [...radarStops, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
     [radarStops, position, heading],
   );
+  const opponents = room?.opponents;
   const radarTargets = useMemo(
     () => [
       { id: 'dest', position: problem.destination, kind: 'destination' as const },
       ...(pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, kind: 'pin' as const })),
+      ...(opponents ?? []).map((o) => ({ id: `opp-${o.id}`, position: o.position, kind: 'opponent' as const })),
     ],
-    [pins, problem.destination],
+    [pins, problem.destination, opponents],
   );
-  const progress = Math.max(0, 1 - distanceMeters(position, problem.destination) / startDistance);
+  const progressOf = (p: LatLng) => Math.max(0, 1 - distanceMeters(p, problem.destination) / startDistance);
+  const progress = progressOf(position);
+  const othersProgress = opponents?.map((o) => progressOf(o.position));
   const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
   const bigMapMarkers: MapMarker[] = useMemo(
     () => [
@@ -270,9 +295,15 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         kind: 'pin' as const,
         label: `핑 · ${fmtDist(distanceMeters(position, p))}`,
       })),
+      ...(opponents ?? []).map((o) => ({
+        id: `opp-${o.id}`,
+        position: o.position,
+        kind: 'opponent' as const,
+        label: `${o.name} · 나와 ${fmtDist(distanceMeters(position, o.position))} · 도착지까지 ${fmtDist(distanceMeters(o.position, problem.destination))}`,
+      })),
       { id: 'me', position, kind: 'me', heading, variant: 'cone', label: '내 위치' },
     ],
-    [bigStops, destMarker, pins, position, heading, problem.destination],
+    [bigStops, destMarker, pins, position, heading, problem.destination, opponents],
   );
 
   // 나침반·로드뷰에 띄울 표시 (핑이 바뀔 때만 새로 만든다)
@@ -332,6 +363,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
           markers={radarMarkers}
           targets={radarTargets}
           progress={progress}
+          others={othersProgress}
           timerStart={timerStart}
           timerLimitSec={state.problem.timeLimitSec}
           timerEnd={ended ? (state.phase as { at: number }).at : null}
