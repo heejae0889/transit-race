@@ -1,9 +1,6 @@
 'use client';
 
-// 멀티플레이 결과 화면: 왼쪽은 나, 오른쪽은 상대
-//   상대 1명       → 그 사람의 등수 + 지표
-//   3명 이상, 나 1등 아님 → 1등의 등수 + 지표
-//   3명 이상, 나 1등   → 나머지 사람들의 평균 지표 + 전체 등수
+// 멀티플레이 결과 화면: 왼쪽은 내 등수와 통계, 오른쪽은 모두의 등수
 // 아직 달리는 사람이 있으면 등수는 "현재"이고, 그 사람이 끝나면 자동으로 바뀐다.
 import { finishSummary, type GameState } from '@/game/engine';
 import type { PlayerResult } from '@/multiplayer/room';
@@ -12,7 +9,6 @@ import type { RankRow } from './GameClient';
 const fmtM = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
 const fmtSec = (s: number) => `${s.toFixed(1)}초`;
 const fmtWon = (w: number) => `${Math.round(w).toLocaleString()}원`;
-const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 type Props = {
   state: GameState;
@@ -25,11 +21,9 @@ type Props = {
 export default function MultiResult({ state, rows, isHost, onNextRound, busy }: Props) {
   const mine = finishSummary(state);
   const myRow = rows.find((r) => r.me);
-  const others = rows.filter((r) => !r.me);
   const running = rows.filter((r) => r.state === 'running').length;
   const total = Math.max(rows.length, 1);
   const myRank = myRow?.rank;
-  const first = rows.find((r) => r.rank === 1);
 
   return (
     <div className="absolute inset-0 z-40 overflow-y-auto bg-black/75 px-4 py-10 text-white backdrop-blur-sm">
@@ -53,21 +47,12 @@ export default function MultiResult({ state, rows, isHost, onNextRound, busy }: 
             </details>
           </section>
 
-          {/* 오른쪽: 상대 */}
-          <section className="rounded-2xl bg-neutral-900 p-6" aria-label="상대 결과">
-            {others.length === 0 ? (
-              <p className="text-white/60">혼자 한 판이에요.</p>
-            ) : others.length === 1 ? (
-              <PlayerCard row={others[0]} total={total} label="상대" provisional={running > 0} />
-            ) : myRank !== 1 ? (
-              first ? (
-                <PlayerCard row={first} total={total} label="1등" provisional={running > 0} />
-              ) : (
-                <p className="text-white/60">아직 도착한 사람이 없어요.</p>
-              )
-            ) : (
-              <Others rows={others} all={rows} />
-            )}
+          {/* 오른쪽: 모두의 등수 */}
+          <section className="rounded-2xl bg-neutral-900 p-6" aria-label="전체 등수">
+            <p className="text-sm text-white/60">
+              전체 등수{running > 0 ? ` · ${running}명 달리는 중` : ''}
+            </p>
+            <Ranking rows={rows} />
           </section>
         </div>
 
@@ -89,8 +74,7 @@ export default function MultiResult({ state, rows, isHost, onNextRound, busy }: 
   );
 }
 
-function BigRank({ rank, total, provisional, left }: { rank?: number; total: number; provisional: boolean; left?: boolean }) {
-  if (left) return <p className="mt-2 text-5xl font-bold text-white/50">나감</p>;
+function BigRank({ rank, total, provisional }: { rank?: number; total: number; provisional: boolean }) {
   if (!rank) return <p className="mt-2 text-5xl font-bold text-white/70">달리는 중</p>;
   return (
     <p className="mt-2 flex items-baseline gap-2">
@@ -144,67 +128,37 @@ function Stats({ r }: { r: PlayerResult }) {
   );
 }
 
-function PlayerCard({ row, total, label, provisional }: { row: RankRow; total: number; label: string; provisional: boolean }) {
+/** 모두의 등수: 기권승 → 도착(기록순) → 도착 못 함(남은 거리순) → 달리는 중 → 나감 */
+function Ranking({ rows }: { rows: RankRow[] }) {
   return (
-    <>
-      <p className="text-sm text-white/60">
-        {label} · <span className="text-white">{row.name}</span>
-      </p>
-      <BigRank rank={row.rank} total={total} provisional={provisional} left={row.state === 'left'} />
-      {row.state === 'left' ? (
-        <p className="mt-4 text-white/60">판 도중에 방을 나갔어요.</p>
-      ) : row.result ? (
-        <>
-          <StatusLine r={row.result} />
-          <Stats r={row.result} />
-        </>
-      ) : (
-        <p className="mt-4 text-white/60">아직 달리고 있어요. 끝나면 여기에 기록이 떠요.</p>
-      )}
-    </>
+    <ol className="mt-4 space-y-2">
+      {rows.map((r) => (
+        <li key={r.id} className={`rounded-xl px-4 py-3 ${r.me ? 'bg-sky-400/10 ring-1 ring-sky-400/50' : 'bg-white/5'}`}>
+          <div className="flex items-baseline gap-3">
+            <span className={`w-10 shrink-0 text-2xl font-bold tabular-nums ${r.rank === 1 ? 'text-yellow-300' : 'text-white/80'}`}>
+              {r.rank ? `${r.rank}` : '-'}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-base font-semibold">
+              {r.name}
+              {r.me && <span className="ml-1 text-sm font-normal text-sky-300">(나)</span>}
+            </span>
+            <span className="shrink-0 text-base tabular-nums">{headline(r)}</span>
+          </div>
+          {r.result && (
+            <p className="mt-1 pl-[52px] text-xs text-white/50">
+              대중교통 {r.result.rides}번 · 벌점 +{fmtSec(r.result.penaltySec)} · 걸은 거리 {fmtM(r.result.walkedM)} · 쓴 돈 {fmtWon(r.result.fareSpent)}
+            </p>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 
-/** 내가 1등일 때: 나머지 사람들의 평균 + 전체 등수 */
-function Others({ rows, all }: { rows: RankRow[]; all: RankRow[] }) {
-  const done = rows.map((r) => r.result).filter((r): r is PlayerResult => !!r);
-  const arrived = done.filter((r) => r.arrived);
-  const items: [string, string][] = [
-    ['도착한 사람', `${arrived.length} / ${rows.length}명`],
-    ['평균 기록', arrived.length ? fmtSec(avg(arrived.map((r) => r.recordSec))) : '-'],
-    ['평균 대중교통 벌점', done.length ? `+${fmtSec(avg(done.map((r) => r.penaltySec)))}` : '-'],
-    ['평균 탄 횟수', done.length ? `${avg(done.map((r) => r.rides)).toFixed(1)}번` : '-'],
-    ['평균 걸은 거리', done.length ? fmtM(avg(done.map((r) => r.walkedM))) : '-'],
-    ['평균 쓴 돈', done.length ? fmtWon(avg(done.map((r) => r.fareSpent))) : '-'],
-  ];
-  return (
-    <>
-      <p className="text-sm text-white/60">다른 사람들 {rows.length}명 평균</p>
-      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-        {items.map(([k, v]) => (
-          <div key={k}>
-            <dt className="text-white/50">{k}</dt>
-            <dd className="mt-0.5 text-base font-semibold tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {done.length < rows.length && <p className="mt-2 text-xs text-white/50">아직 달리는 사람과 나간 사람은 평균에 넣지 않았어요.</p>}
-
-      <p className="mt-6 text-sm text-white/60">전체 등수</p>
-      <ol className="mt-2 space-y-1.5 text-sm">
-        {all.map((r) => (
-          <li key={r.id} className={`flex items-center gap-3 ${r.me ? 'font-semibold text-sky-300' : ''}`}>
-            <span className="w-8 text-right tabular-nums text-white/50">{r.rank ? `${r.rank}등` : ''}</span>
-            <span className="flex-1 truncate">
-              {r.name}
-              {r.me ? ' (나)' : ''}
-            </span>
-            <span className="tabular-nums text-white/70">
-              {r.state === 'left' ? '나감' : !r.result ? '달리는 중…' : r.result.wonByForfeit ? '기권승' : r.result.arrived ? fmtSec(r.result.recordSec) : `도착 못 함 · ${fmtM(r.result.remainingM)}`}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </>
-  );
+function headline(r: RankRow): string {
+  if (r.state === 'left') return '나감';
+  if (!r.result) return '달리는 중…';
+  if (r.result.wonByForfeit) return '기권승';
+  if (r.result.arrived) return fmtSec(r.result.recordSec);
+  return `${r.result.gaveUp ? '포기' : '시간 종료'} · ${fmtM(r.result.remainingM)} 남음`;
 }
