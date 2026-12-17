@@ -27,6 +27,7 @@ try {
 
   console.log('4) 지하철역·출구');
   let stations = await subway.collectStations(region);
+  const osmReachable = Boolean(stations);
   let stationSource = subway.name;
   if (!stations) {
     if (!previous) throw new Error('지하철역 서버에 연결하지 못했고, 예전에 받아 둔 데이터도 없어요. 잠시 뒤 다시 실행해 주세요.');
@@ -37,7 +38,7 @@ try {
 
   console.log('5) 지하철 노선 순서');
   // 역 수집이 서버 문제로 실패했다면 노선도 실패할 가능성이 커서, 기다리지 않고 받아 둔 것을 쓴다
-  let lines = stationSource === subway.name ? await subway.collectLines(region) : [];
+  let lines = osmReachable ? await subway.collectLines(region) : [];
   if (lines.length) {
     writeFileSync(paths.lines, JSON.stringify({ source: subway.name, fetchedAt: new Date().toISOString(), lines }));
   } else if (existsSync(paths.lines)) {
