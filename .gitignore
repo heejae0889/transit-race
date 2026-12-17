@@ -43,3 +43,6 @@ next-env.d.ts
 
 # MapLibre worker (scripts/copy-maplibre-worker.mjs가 복사)
 /public/maplibre-gl-worker.mjs
+
+# 수집한 원본 응답 (다시 받을 수 있음)
+/data/raw/
