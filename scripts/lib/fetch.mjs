@@ -1,0 +1,71 @@
+// 응답을 저장해 두고 다시 쓰는 요청 + Overpass(OpenStreetMap) 요청
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const CACHE_DIR = join('data', 'raw', 'cache');
+const DELAY_MS = 120; // 호출 사이 간격 (서버 부담 줄이기)
+export const stats = { calls: 0, cacheHits: 0 };
+const FRESH = process.argv.includes('--fresh');
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 키를 뺀 주소로 캐시 이름을 만든다 (키가 파일에 남지 않게) */
+export async function cachedFetch(name, url, init, { keyParam } = {}) {
+  mkdirSync(CACHE_DIR, { recursive: true });
+  const publicUrl = keyParam ? url.replace(new RegExp(`${keyParam}=[^&]*`), `${keyParam}=KEY`) : url;
+  const hash = createHash('sha1').update(publicUrl + (init?.body ?? '')).digest('hex').slice(0, 16);
+  const file = join(CACHE_DIR, `${name}-${hash}.json`);
+  if (!FRESH && existsSync(file)) {
+    stats.cacheHits++;
+    return JSON.parse(readFileSync(file, 'utf8')).body;
+  }
+  await sleep(DELAY_MS);
+  stats.calls++;
+  const res = await fetch(url, init);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status} ${text.slice(0, 200)}`);
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Error(`${name}: JSON이 아닌 응답이 왔어요 → ${text.slice(0, 300)}`);
+  }
+  writeFileSync(file, JSON.stringify({ url: publicUrl, savedAt: new Date().toISOString(), body }, null, 1));
+  return body;
+}
+
+const OVERPASS_SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+
+/** Overpass 요청: 서버 4곳을 돌며 최대 3번 재시도. 실패하면 null */
+export async function overpass(cacheName, q) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    for (const url of OVERPASS_SERVERS) {
+      try {
+        const body = await cachedFetch(cacheName, url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+            // Overpass는 User-Agent가 없거나 기본값이면 406/429로 거절한다
+            'User-Agent': 'transit-race-data/0.1 (+https://github.com/heejae0889/transit-race)',
+          },
+          body: 'data=' + encodeURIComponent(q),
+        });
+        if (Array.isArray(body?.elements) && body.elements.length) return body;
+      } catch (e) {
+        const short = e.message.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 90);
+        console.log(`  ${new URL(url).host} 실패 (${short})`);
+      }
+    }
+    if (attempt < 3) {
+      console.log(`  서버가 모두 바빠요. ${attempt * 15}초 뒤 다시 시도 (${attempt}/3)`);
+      await sleep(attempt * 15_000);
+    }
+  }
+  return null;
+}

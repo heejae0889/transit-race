@@ -49,18 +49,24 @@ Supabase 대시보드 > SQL Editor에 `supabase/migrations/0001_init.sql` 내용
 
 ## 데이터 출처
 
-- 지하철역·출구 좌표 (`src/game/data/osmSubway.ts`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
+- 지하철역·출구 좌표, 노선별 역 순서: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
+- 버스 정류장·노선: 서울특별시 정류소정보조회·노선정보조회 (공공데이터포털)
 - 미니맵 지도: © OpenStreetMap contributors
 
-## 데이터 수집 (강남)
+## 데이터 수집
+
+지역 설정은 `regions/<id>.json` (설명: `regions/README.md`). 명령은 모두 `-- --region <id>`로 지역을 고르고, 빼면 `seoul-gangnam`.
 
 ```
-npm run data:collect   # 공공데이터포털(서울 버스) + OpenStreetMap(지하철역·출구·노선 순서) → data/seoul/gangnam.json
-npm run data:check     # 이상한 데이터 검사 → data/seoul/check-report.json
-npm run data:build     # 게임 데이터로 변환 → src/game/data/gangnam.generated.json
+npm run data:collect   # 버스(지역 설정의 출처) + OpenStreetMap(지하철역·출구·노선 순서) → data/regions/<id>/collected.json
+npm run data:check     # 이상한 데이터 검사 → data/regions/<id>/check-report.json
+npm run data:build     # 게임 데이터로 변환 → src/game/data/regions/<id>.json
+npm run data:all       # 위 세 개를 한 번에
 ```
 
 - 받은 원본 응답은 `data/raw/`에 저장돼서(올라가지 않음) 다시 실행하면 이어서 진행한다.
-- 미정차 지점, 예약·공항·심야·출퇴근 전용 버스는 게임에서 뺀다.
+- OpenStreetMap 서버에 연결하지 못하면 예전에 받아 둔 역·출구·노선을 그대로 쓴다.
+- 미정차 지점, 예약·공항·심야·새벽·출퇴근 전용 버스는 게임에서 뺀다.
 - 정류장 사이 소요 시간은 API에 없어서 거리로 추정한 값이다 (기록 데이터로 교체 예정).
+- 새 데이터 출처(경기 버스, TAGO 등)는 `scripts/sources/`에 파일을 추가하고 `scripts/sources/index.mjs`에 등록한다.
 - 개발 모드에서 `/play?at=위도,경도`로 시작 위치를 바꿔 테스트할 수 있다.

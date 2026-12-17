@@ -1,0 +1,11 @@
+{
+  "id": "seoul-gangnam",
+  "name": "강남",
+  "description": "교대~삼성 2호선 축과 그 주변",
+  "bbox": { "minLat": 37.49, "maxLat": 37.512, "minLng": 127.01, "maxLng": 127.066 },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "bus": { "source": "seoul", "gridStepM": 600, "searchRadiusM": 450 },
+  "subway": { "source": "osm" },
+  "fares": "capital"
+}
