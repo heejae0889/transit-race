@@ -44,8 +44,17 @@ export default function MockStreetView({ position, heading, destination, onMove,
         drag.current = null;
       }}
     >
-      <p className="text-lg font-semibold">로드뷰 자리 (테스트 화면)</p>
-      <p className="mt-2 text-sm text-slate-300">.env.local에 카카오 키를 넣으면 여기에 실제 로드뷰가 떠요.</p>
+      {process.env.NODE_ENV === 'production' ? (
+        <>
+          <p className="text-lg font-semibold">로드뷰를 불러오지 못했어요</p>
+          <p className="mt-2 text-sm text-slate-300">지도로 대신 움직일 수 있어요. 잠시 뒤 새로고침해 보세요.</p>
+        </>
+      ) : (
+        <>
+          <p className="text-lg font-semibold">로드뷰 자리 (테스트 화면)</p>
+          <p className="mt-2 text-sm text-slate-300">.env.local에 카카오 키를 넣으면 여기에 실제 로드뷰가 떠요.</p>
+        </>
+      )}
       <p className="mt-6 text-sm text-slate-300">
         바라보는 방향 {dir} ({Math.round(heading)}°) · 도착지까지{' '}
         {Math.round(distanceMeters(position, destination))}m

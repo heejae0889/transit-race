@@ -162,7 +162,29 @@
   transform: translateY(3px);
   box-shadow: 0 1px 0 #b88f12;
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+/* 친구와 같이: 노란 버튼 옆의 조용한 두 번째 선택지 */
+.ctaFriend {
+  display: inline-block;
+  padding: 14px 24px;
+  border-radius: 999px;
+  border: 2px solid rgba(246, 245, 240, 0.5);
+  color: var(--sign);
+  font-family: 'Do Hyeon', sans-serif;
+  font-size: 22px;
+  text-decoration: none;
+}
+.ctaFriend:hover {
+  border-color: var(--sign);
+  background: rgba(246, 245, 240, 0.06);
+}
 .cta:focus-visible,
+.ctaFriend:focus-visible,
 .boardGo:focus-visible {
   outline: 3px solid var(--sign);
   outline-offset: 3px;

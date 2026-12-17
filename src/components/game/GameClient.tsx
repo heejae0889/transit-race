@@ -26,8 +26,10 @@ import {
 } from '@/game/engine';
 import { distanceMeters, type LatLng } from '@/game/geo';
 import { isFacing } from '@/game/rules';
-import type { DataStop, Problem } from '@/game/sampleData';
-import { generateProblem, randomSeed } from '@/game/problem';
+import type { DataStop } from '@/game/sampleData';
+import type { PlayerResult } from '@/multiplayer/room';
+import { randomSeed } from '@/game/problem';
+import { makeProblem, problemHasRoadview, rememberSeed, seedFromUrl } from './problemSetup';
 import { GANGNAM_DATA } from '@/game/data/gangnam';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
@@ -35,37 +37,12 @@ import BigMap from './BigMap';
 import BoardingPanel from './BoardingPanel';
 import Radar from './Radar';
 import type { MapMarker } from './MiniMap';
-import { KAKAO_JS_KEY, hasRoadviewNear } from './kakao';
+import { KAKAO_JS_KEY } from './kakao';
 
 // 브라우저 전용 라이브러리(카카오 SDK)는 서버 렌더링에서 뺀다
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
 
 const data = GANGNAM_DATA;
-/** 개발 모드에서만: /play?at=위도,경도 로 시작 위치를 바꿔 테스트한다 */
-function devStart(): LatLng | null {
-  if (process.env.NODE_ENV === 'production' || typeof window === 'undefined') return null;
-  const m = new URLSearchParams(window.location.search).get('at')?.split(',').map(Number);
-  return m && m.length === 2 && m.every(Number.isFinite) ? { lat: m[0], lng: m[1] } : null;
-}
-/** 주소의 ?seed= 로 같은 문제를 다시 풀 수 있다. 없으면 무작위 */
-function seedFromUrl(): number {
-  if (typeof window === 'undefined') return randomSeed();
-  const raw = new URLSearchParams(window.location.search).get('seed');
-  const v = raw === null || raw.trim() === '' ? NaN : Number(raw);
-  return Number.isInteger(v) && v >= 0 ? v : randomSeed();
-}
-function makeProblem(seed: number): Problem {
-  const p = generateProblem(data, data.region, seed, data.area);
-  const at = devStart();
-  return at ? { ...p, start: at } : p;
-}
-/** 지금 문제의 시드를 주소에 적어 둔다 (새로고침·공유하면 같은 문제) */
-function rememberSeed(seed: number) {
-  const url = new URL(window.location.href);
-  url.searchParams.set('seed', String(seed));
-  window.history.replaceState(null, '', url);
-}
-
 // 정류장·역·출구 마커. 정류장이 수백 개라 내 주변 것만 지도에 올린다.
 function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
   if (s.kind === 'subway_entrance')
@@ -81,13 +58,31 @@ const cellOf = (p: LatLng) => `${Math.round(p.lat * 2000)}:${Math.round(p.lng * 
 function nearbyMarkers(all: MapMarker[], center: LatLng, radiusM: number, keep?: (m: MapMarker) => boolean) {
   return all.filter((m) => keep?.(m) || distanceMeters(center, m.position) <= radiusM);
 }
-export default function GameClient() {
+/** 순위표 한 줄 (멀티플레이 결과 화면) */
+export type RankRow = { id: string; name: string; me: boolean; state: 'arrived' | 'dnf' | 'running'; recordSec?: number; remainingM?: number };
+
+/** 멀티플레이 방에서 한 판: 방장이 정한 문제와 출발 시각으로 모두 같이 시작한다 */
+export type RoomProps = {
+  roundNo: number;
+  seed: number;
+  startAt: number;
+  isHost: boolean;
+  rows: RankRow[];
+  onFinish: (r: PlayerResult) => void;
+  onNextRound: () => void;
+  nextRoundBusy: boolean;
+};
+
+export default function GameClient({ room }: { room?: RoomProps } = {}) {
   // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
-  const [state, setState] = useState<GameState | null>(() => createGame(makeProblem(seedFromUrl()), Date.now()));
+  const [state, setState] = useState<GameState | null>(() =>
+    room ? createGame(makeProblem(room.seed), room.startAt) : createGame(makeProblem(seedFromUrl()), Date.now()),
+  );
   const problem = (state as GameState).problem;
   const useKakao = Boolean(KAKAO_JS_KEY);
   // 카카오 로드뷰가 있으면, 출발지·도착지에 로드뷰 사진이 있는지 확인한 뒤 시작한다 (없으면 다른 문제)
-  const [checkedId, setCheckedId] = useState<string | null>(useKakao ? null : problem.id);
+  // 멀티플레이는 방장이 이미 확인한 문제라 바로 시작한다
+  const [checkedId, setCheckedId] = useState<string | null>(useKakao && !room ? null : problem.id);
   const ready = checkedId === problem.id;
   const [notice, setNotice] = useState<string | null>(null);
   const [lastRide, setLastRide] = useState<RideRecord | null>(null);
@@ -102,12 +97,13 @@ export default function GameClient() {
   const restartNew = useCallback(() => newGame(randomSeed()), [newGame]);
 
   useEffect(() => {
+    if (room) return;
     if (problem.seed !== undefined) rememberSeed(problem.seed);
     if (ready || !useKakao) return;
     let cancelled = false;
-    Promise.all([hasRoadviewNear(problem.start, 30), hasRoadviewNear(problem.destination, 25)]).then(([a, b]) => {
+    problemHasRoadview(problem).then((ok) => {
       if (cancelled) return;
-      if (a && b) {
+      if (ok) {
         setCheckedId(problem.id);
         setState(createGame(problem, Date.now())); // 확인하는 동안 흐른 시간은 빼고 시작
       } else newGame(randomSeed());
@@ -115,7 +111,23 @@ export default function GameClient() {
     return () => {
       cancelled = true;
     };
-  }, [problem, ready, useKakao, newGame]);
+  }, [problem, ready, useKakao, newGame, room]);
+
+  // 멀티플레이: 끝나면 한 번 결과를 방에 알린다
+  const reported = useRef(false);
+  const onFinish = room?.onFinish;
+  useEffect(() => {
+    if (!onFinish || reported.current || !state) return;
+    const ph = state.phase;
+    if (ph.kind !== 'arrived' && ph.kind !== 'timeout' && ph.kind !== 'gave_up') return;
+    reported.current = true;
+    onFinish({
+      arrived: ph.kind === 'arrived',
+      recordSec: Math.round(recordSeconds(state, ph.at) * 10) / 10,
+      remainingM: Math.round(distanceMeters(state.position, state.problem.destination)),
+      money: state.money,
+    });
+  }, [state, onFinish]);
 
   // 하차·시간 종료 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
   useEffect(() => {
@@ -388,7 +400,7 @@ export default function GameClient() {
       )}
 
       {/* 결과 */}
-      {ended && <ResultModal state={state} onSame={restartSame} onNew={restartNew} />}
+      {ended && <ResultModal state={state} onSame={restartSame} onNew={restartNew} room={room} />}
     </div>
   );
 }
@@ -399,7 +411,17 @@ const fmtClock = (minuteOfDay: number) => {
 };
 
 /** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
-function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () => void; onNew: () => void }) {
+function ResultModal({
+  state,
+  onSame,
+  onNew,
+  room,
+}: {
+  state: GameState;
+  onSame: () => void;
+  onNew: () => void;
+  room?: RoomProps;
+}) {
   if (state.phase.kind !== 'arrived' && state.phase.kind !== 'timeout' && state.phase.kind !== 'gave_up') return null;
   const at = state.phase.at;
   const real = (at - state.startedAt) / 1000;
@@ -423,21 +445,64 @@ function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () =>
         대중교통 {state.rides.length}번 · 게임 속 시각 {fmtClock(state.problem.startMinute)} → {fmtClock(gameMinuteOfDay(state, at))}
       </p>
       <p className="mb-4 text-sm text-neutral-300">남은 돈 {state.money.toLocaleString()}원</p>
-      <ol className="mb-4 max-h-48 list-decimal overflow-y-auto pl-5 text-sm text-neutral-300">
+      {room && <RoomRanking rows={room.rows} />}
+      <ol className={`mb-4 list-decimal overflow-y-auto pl-5 text-sm text-neutral-300 ${room ? 'max-h-24' : 'max-h-48'}`}>
         {state.log.map((l, i) => (
           <li key={i}>{l.text}</li>
         ))}
       </ol>
-      <div className="flex gap-2">
-        <button onClick={onSame} className="flex-1 rounded-lg bg-neutral-700 py-3 font-semibold hover:bg-neutral-600">
-          같은 문제 다시
-        </button>
-        <button onClick={onNew} className="flex-1 rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
-          새 문제
-        </button>
-      </div>
-      {state.problem.seed !== undefined && <p className="mt-2 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
+      {room ? (
+        room.isHost ? (
+          <button
+            onClick={room.onNextRound}
+            disabled={room.nextRoundBusy}
+            className="w-full rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500 disabled:opacity-50"
+          >
+            {room.nextRoundBusy ? '문제를 고르는 중…' : '다음 판 시작'}
+          </button>
+        ) : (
+          <p className="rounded-lg bg-neutral-800 py-3 text-center text-sm text-neutral-300">방장이 다음 판을 시작하면 같이 시작해요</p>
+        )
+      ) : (
+        <div className="flex gap-2">
+          <button onClick={onSame} className="flex-1 rounded-lg bg-neutral-700 py-3 font-semibold hover:bg-neutral-600">
+            같은 문제 다시
+          </button>
+          <button onClick={onNew} className="flex-1 rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
+            새 문제
+          </button>
+        </div>
+      )}
+      {!room && state.problem.seed !== undefined && <p className="mt-2 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
     </Modal>
+  );
+}
+
+/** 방 순위표: 도착한 사람(기록순) → 도착 못 한 사람(남은 거리순) → 아직 달리는 사람 */
+function RoomRanking({ rows }: { rows: RankRow[] }) {
+  const fmtM = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${m}m`);
+  return (
+    <div className="mb-4 rounded-xl bg-neutral-800/70 p-3">
+      <p className="mb-2 text-xs text-neutral-400">이번 판 순위</p>
+      <ol className="space-y-1.5 text-sm">
+        {rows.map((r, i) => (
+          <li key={r.id} className={`flex items-center gap-3 ${r.me ? 'font-semibold text-sky-300' : ''}`}>
+            <span className="w-5 text-right tabular-nums text-neutral-500">{r.state === 'running' ? '' : i + 1}</span>
+            <span className="flex-1 truncate">
+              {r.name}
+              {r.me ? ' (나)' : ''}
+            </span>
+            <span className="tabular-nums text-neutral-300">
+              {r.state === 'arrived'
+                ? `${r.recordSec?.toFixed(1)}초`
+                : r.state === 'dnf'
+                  ? `도착 못 함 · ${fmtM(r.remainingM ?? 0)} 남음`
+                  : '달리는 중…'}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

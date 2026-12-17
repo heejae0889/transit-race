@@ -1,0 +1,221 @@
+'use client';
+
+// 멀티플레이 방: 대기실 → (방장이 출발) → 카운트다운 → 같은 문제로 동시에 출발 → 결과 순위 → 다음 판
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { rankPlayers } from '@/game/rules';
+import { transportKind, type PlayerResult } from '@/multiplayer/room';
+import { useRoom } from '@/multiplayer/useRoom';
+import GameClient, { type RankRow } from './GameClient';
+import { makeProblem, pickPlayableSeed } from './problemSetup';
+
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+export default function RoomGame({ code }: { code: string }) {
+  const room = useRoom(code);
+  const { snap, meta, myId, isHost, startRound, reportResult } = room;
+  const now = useNow(200);
+  const [busy, setBusy] = useState(false);
+
+  const round = meta.round;
+  // 판이 시작된 뒤에 들어온 사람은 다음 판부터 같이 한다
+  const playing = round !== null && meta.joinedAt <= round.startAt;
+
+  /** 이번 판 순위: 도착(기록순) → 도착 못 함(남은 거리순) → 달리는 중 */
+  const rows: RankRow[] = useMemo(() => {
+    if (!round) return [];
+    const inRound = snap.players.filter((p) => p.round?.no === round.no && p.joinedAt <= round.startAt);
+    const done = inRound.filter((p) => p.result?.roundNo === round.no);
+    const ranked = rankPlayers(
+      done.map((p) => ({ playerId: p.id, arrived: p.result!.arrived, recordSec: p.result!.recordSec, remainingM: p.result!.remainingM, money: p.result!.money })),
+    );
+    const byId = new Map(inRound.map((p) => [p.id, p]));
+    return [
+      ...ranked.map((f) => ({
+        id: f.playerId,
+        name: byId.get(f.playerId)!.name,
+        me: f.playerId === myId,
+        state: f.arrived ? ('arrived' as const) : ('dnf' as const),
+        recordSec: f.recordSec,
+        remainingM: f.remainingM,
+      })),
+      ...inRound.filter((p) => p.result?.roundNo !== round.no).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'running' as const })),
+    ];
+  }, [snap.players, round, myId]);
+
+  const start = useCallback(async () => {
+    setBusy(true);
+    try {
+      startRound(await pickPlayableSeed());
+    } finally {
+      setBusy(false);
+    }
+  }, [startRound]);
+  const onFinish = useCallback((r: PlayerResult) => reportResult(r), [reportResult]);
+
+  if (room.status === 'connecting') return <Center>방에 들어가는 중…</Center>;
+  if (room.status === 'error')
+    return (
+      <Center>
+        <p>{room.error}</p>
+        <Link href="/" className="mt-4 inline-block text-sky-400 underline">
+          첫 화면으로
+        </Link>
+      </Center>
+    );
+
+  if (!playing || !round) return <Lobby room={room} code={code} busy={busy} onStart={start} midRound={round !== null} rows={rows} />;
+
+  const countdown = Math.ceil((round.startAt - now) / 1000);
+  return (
+    <>
+      <GameClient
+        key={round.no}
+        room={{
+          roundNo: round.no,
+          seed: round.seed,
+          startAt: round.startAt,
+          isHost,
+          rows,
+          onFinish,
+          onNextRound: start,
+          nextRoundBusy: busy,
+        }}
+      />
+      {countdown > 0 && <Countdown n={countdown} seed={round.seed} players={rows.length} />}
+    </>
+  );
+}
+
+function Center({ children }: { children: React.ReactNode }) {
+  return <div className="flex h-screen flex-col items-center justify-center bg-[#2a2c30] px-6 text-center text-white">{children}</div>;
+}
+
+/** 출발 전 카운트다운: 화면 전체를 덮어서 미리 움직이지 못하게 한다 */
+function Countdown({ n, seed, players }: { n: number; seed: number; players: number }) {
+  const title = useMemo(() => makeProblem(seed).title, [seed]);
+  return (
+    <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/85 text-white">
+      <p className="text-sm text-white/60">{players}명이 같이 출발해요</p>
+      <p className="mt-2 text-lg">{title}</p>
+      <p className="mt-6 text-8xl font-bold tabular-nums text-yellow-300">{n}</p>
+    </div>
+  );
+}
+
+function Lobby({
+  room,
+  code,
+  busy,
+  onStart,
+  midRound,
+  rows,
+}: {
+  room: ReturnType<typeof useRoom>;
+  code: string;
+  busy: boolean;
+  onStart: () => void;
+  midRound: boolean;
+  rows: RankRow[];
+}) {
+  const [name, setName] = useState(room.meta.name);
+  const [copied, setCopied] = useState(false);
+  const link = typeof window === 'undefined' ? '' : `${window.location.origin}/play?room=${code}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      window.prompt('이 링크를 복사해서 보내 주세요', link);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#2a2c30] px-6 py-16 text-white">
+      <div className="mx-auto max-w-md">
+        <Link href="/" className="text-sm text-white/50 hover:text-white">
+          대중교통 레이스
+        </Link>
+        <h1 className="mt-3 text-3xl font-bold">
+          방 <span className="tracking-widest text-yellow-300">{code}</span>
+        </h1>
+
+        <p className="mt-6 text-sm text-white/70">친구에게 이 링크를 보내면 같은 방에 들어와요.</p>
+        <div className="mt-2 flex gap-2">
+          <input readOnly value={link} className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-sm text-white/80" onFocus={(e) => e.target.select()} />
+          <button onClick={copy} className="rounded-lg bg-white/10 px-4 text-sm hover:bg-white/20">
+            {copied ? '복사됨' : '복사'}
+          </button>
+        </div>
+
+        <label className="mt-6 block text-sm text-white/70" htmlFor="room-name">
+          내 이름
+        </label>
+        <input
+          id="room-name"
+          value={name}
+          maxLength={16}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => room.setName(name)}
+          onKeyDown={(e) => e.key === 'Enter' && room.setName(name)}
+          className="mt-2 w-full rounded-lg bg-black/30 px-3 py-2"
+        />
+
+        <p className="mt-6 text-sm text-white/70">들어온 사람 {room.snap.players.length}명</p>
+        <ul className="mt-2 space-y-1.5">
+          {room.snap.players.map((p) => (
+            <li key={p.id} className="flex items-center gap-2 rounded-lg bg-black/20 px-3 py-2">
+              <span className="flex-1 truncate">
+                {p.name}
+                {p.id === room.myId ? ' (나)' : ''}
+              </span>
+              {p.id === room.snap.hostId && <span className="rounded bg-yellow-300/20 px-2 py-0.5 text-xs text-yellow-300">방장</span>}
+            </li>
+          ))}
+        </ul>
+
+        {midRound ? (
+          <div className="mt-8 rounded-lg bg-black/20 p-4 text-sm text-white/80">
+            <p>지금 판이 진행 중이에요. 다음 판부터 같이 해요.</p>
+            <ul className="mt-2 space-y-1 text-white/60">
+              {rows.map((r) => (
+                <li key={r.id}>
+                  {r.name} · {r.state === 'running' ? '달리는 중' : r.state === 'arrived' ? `${r.recordSec?.toFixed(1)}초 도착` : '도착 못 함'}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : room.isHost ? (
+          <button
+            onClick={onStart}
+            disabled={busy}
+            className="mt-8 w-full rounded-full bg-yellow-300 py-4 text-lg font-bold text-black hover:bg-yellow-200 disabled:opacity-60"
+          >
+            {busy ? '문제를 고르는 중…' : '출발'}
+          </button>
+        ) : (
+          <p className="mt-8 rounded-lg bg-black/20 py-4 text-center text-white/80">방장이 출발하면 같이 시작해요</p>
+        )}
+        {midRound && room.isHost && (
+          <p className="mt-2 text-center text-xs text-white/50">이 판이 끝나면 결과 화면에서 다음 판을 시작할 수 있어요.</p>
+        )}
+
+        {transportKind() === 'local' && (
+          <p className="mt-8 text-xs text-amber-300/80">
+            {process.env.NODE_ENV === 'production'
+              ? '지금은 다른 컴퓨터의 친구와 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+              : 'Supabase 설정이 없어서 같은 브라우저의 탭끼리만 연결돼요. 친구와 하려면 NEXT_PUBLIC_SUPABASE_URL과 NEXT_PUBLIC_SUPABASE_ANON_KEY가 필요해요.'}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

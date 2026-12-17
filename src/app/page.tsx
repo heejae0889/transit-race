@@ -69,9 +69,14 @@ export default function Home() {
             실제 강남 거리를 걷고, 진짜 노선의 버스와 지하철을 갈아타서, 정해진
             곳에 먼저 닿는 사람이 이겨요.
           </p>
-          <Link href="/play" className={s.cta}>
-            바로 출발
-          </Link>
+          <div className={s.actions}>
+            <Link href="/play" className={s.cta}>
+              바로 출발
+            </Link>
+            <Link href="/play?room=new" className={s.ctaFriend}>
+              친구와 같이
+            </Link>
+          </div>
           <p className={s.pcOnly}>
             컴퓨터 브라우저에서 할 수 있어요. 마우스로 걷고 키보드로 지도를
             열어요.

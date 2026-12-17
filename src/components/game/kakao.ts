@@ -24,7 +24,13 @@ export function loadKakao(): Promise<any> {
     script.onload = () => window.kakao.maps.load(() => resolve(window.kakao));
     script.onerror = () => {
       loading = null;
-      reject(new Error('카카오 SDK를 불러오지 못했어요. 앱 키와 사이트 도메인 등록을 확인해 주세요.'));
+      reject(
+        new Error(
+          process.env.NODE_ENV === 'production'
+            ? '로드뷰를 불러오지 못했어요. 잠시 뒤 새로고침해 보세요.'
+            : '카카오 SDK를 불러오지 못했어요. 앱 키와 사이트 도메인 등록을 확인해 주세요.',
+        ),
+      );
     };
     document.head.appendChild(script);
   });
