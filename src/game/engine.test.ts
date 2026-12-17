@@ -80,10 +80,10 @@ describe('engine: 샘플 문제 한 판', () => {
     expect(tick(s, SAMPLE_DATA, T0 + SAMPLE_PROBLEM.timeLimitSec * 1000).phase.kind).toBe('timeout');
   });
 
-  it('핑은 최대 2개, 방향 전환은 0~360', () => {
+  it('핑은 하나만: 새로 찍으면 이전 핑을 대신한다, 방향 전환은 0~360', () => {
     let s = createGame(SAMPLE_PROBLEM, T0);
-    s = addPin(addPin(addPin(s, { lat: 1, lng: 1 }), { lat: 2, lng: 2 }), { lat: 3, lng: 3 });
-    expect(s.pins).toEqual([{ lat: 2, lng: 2 }, { lat: 3, lng: 3 }]);
+    s = addPin(addPin(s, { lat: 1, lng: 1 }), { lat: 2, lng: 2 });
+    expect(s.pins).toEqual([{ lat: 2, lng: 2 }]);
     expect(turn(s, -120).heading).toBe(330);
   });
 });

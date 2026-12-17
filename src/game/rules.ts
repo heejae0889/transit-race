@@ -5,7 +5,7 @@ import { distanceMeters, isWithin, type LatLng } from './geo';
 export const BOARDING_RADIUS_M = 25;
 export const ARRIVAL_RADIUS_M = 30;
 export const OPPONENT_VISIBLE_RADIUS_M = 50;
-export const MAX_PINS = 2;
+export const MAX_PINS = 1;
 
 export type StopKind = 'bus_stop' | 'subway_entrance' | 'taxi_point';
 

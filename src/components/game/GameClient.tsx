@@ -131,7 +131,7 @@ export default function GameClient() {
   const targets = useMemo(
     () => [
       { id: 'dest', position: problem.destination, label: '도착지', color: '#facc15' },
-      ...(pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, label: `핑 ${i + 1}`, color: '#c084fc' })),
+      ...(pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, label: '핑', color: '#c084fc' })),
     ],
     [pins],
   );
