@@ -25,7 +25,9 @@ import type { LatLng } from '@/game/geo';
 import { SAMPLE_DATA, SAMPLE_PROBLEM } from '@/game/sampleData';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
-import PhonePanel, { type ChatLine } from './PhonePanel';
+import BigMap from './BigMap';
+import BoardingPanel from './BoardingPanel';
+import Radar, { Hud } from './Radar';
 import type { MapMarker } from './MiniMap';
 import { KAKAO_JS_KEY } from './kakao';
 
@@ -63,10 +65,7 @@ export default function GameClient() {
   // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
   const [state, setState] = useState<GameState | null>(() => createGame(problem, Date.now()));
   const [notice, setNotice] = useState<string | null>(null);
-  const [chat, setChat] = useState<ChatLine[]>([
-    { id: 0, from: 'system', text: '상대와 연결되면 여기서 채팅해요. (실시간 대전은 다음 단계)' },
-  ]);
-  const chatId = useRef(1);
+  const [mapOpen, setMapOpen] = useState(false);
   const useKakao = Boolean(KAKAO_JS_KEY);
 
   const start = useCallback(() => setState(createGame(problem, Date.now())), []);
@@ -86,7 +85,6 @@ export default function GameClient() {
   );
   const onPick = useCallback((pos: LatLng) => setState((s) => (s ? addPin(s, pos) : s)), []);
   const onClearPins = useCallback(() => setState((s) => (s ? clearPins(s) : s)), []);
-  const onSend = useCallback((text: string) => setChat((c) => [...c, { id: chatId.current++, from: 'me', text }]), []);
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -97,6 +95,20 @@ export default function GameClient() {
     const r = board(s, data, { routeId: o.route.id, direction: o.direction, fromIndex: o.fromIndex, toIndex }, Date.now());
     if (r.ok) setState(r.state);
     else setNotice(r.reason);
+  }, []);
+
+  // Tab: 큰 지도 열기/닫기, Esc: 닫기
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        setMapOpen((o) => !o);
+      } else if (e.key === 'Escape') {
+        setMapOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   useEffect(() => {
@@ -119,8 +131,13 @@ export default function GameClient() {
     [pins],
   );
   const heading = state?.heading ?? 0;
-  const phoneMarkers: MapMarker[] = useMemo(
-    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading }],
+  // 미니맵: GTA식 흰 화살표 / 큰 지도: 지도 앱식 부채꼴
+  const radarMarkers: MapMarker[] = useMemo(
+    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
+    [pinMarkers, position, heading],
+  );
+  const bigMapMarkers: MapMarker[] = useMemo(
+    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading, variant: 'cone' }],
     [pinMarkers, position, heading],
   );
 
@@ -163,26 +180,49 @@ export default function GameClient() {
         </div>
       )}
 
-      {/* 오른쪽: 휴대폰 */}
-      <div className="absolute bottom-4 right-4 z-20 h-[calc(50vh-1rem)] min-h-[360px] w-[300px]">
-        <PhonePanel
+      {/* 왼쪽 아래: GTA식 미니맵 + 남은 시간·돈 */}
+      <div className="absolute bottom-4 left-4 z-20">
+        {!ride ? (
+          <Radar
+            position={state.position}
+            heading={state.heading}
+            markers={radarMarkers}
+            timerStart={state.startedAt}
+            timerLimitSec={state.problem.timeLimitSec}
+            timerEnd={state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : null}
+            money={state.money}
+            budget={state.problem.budget}
+          />
+        ) : (
+          <div className="w-[290px]">
+            <Hud
+              timerStart={state.startedAt}
+              timerLimitSec={state.problem.timeLimitSec}
+              timerEnd={null}
+              money={state.money}
+              budget={state.problem.budget}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 아래 가운데: 정류장·역 근처에서 탑승 카드 */}
+      {state.phase.kind === 'walking' && options.length > 0 && !mapOpen && (
+        <div className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2">
+          <BoardingPanel options={options} onBoard={onBoard} />
+        </div>
+      )}
+
+      {/* Tab: 큰 지도 */}
+      {mapOpen && (
+        <BigMap
           center={state.position}
-          markers={phoneMarkers}
+          markers={bigMapMarkers}
           onPick={onPick}
           onClearPins={onClearPins}
-          pinCount={state.pins.length}
-          options={options}
-          onBoard={onBoard}
-          canBoard={state.phase.kind === 'walking'}
-          chat={chat}
-          onSend={onSend}
-          money={state.money}
-          fares={state.fares}
-          timerStart={state.startedAt}
-          timerLimitSec={state.problem.timeLimitSec}
-          timerEnd={state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : null}
+          hasPin={state.pins.length > 0}
         />
-      </div>
+      )}
 
       {notice && (
         <div className="absolute left-1/2 top-32 z-30 -translate-x-1/2 rounded-lg bg-rose-600 px-4 py-2 text-sm">{notice}</div>
@@ -251,7 +291,7 @@ const RideView = memo(function RideView({
   return (
     <div className="absolute inset-0">
       <MiniMap center={pos} markers={markers} line={line} zoom={14} />
-      <div className="absolute bottom-6 left-6 z-10 rounded-xl bg-black/75 px-5 py-4 backdrop-blur">
+      <div className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-xl bg-black/75 px-5 py-4 text-center backdrop-blur">
         <p className="text-sm text-neutral-300">{now < ride.waitEndAt ? '기다리는 중' : '이동 중'}</p>
         <p className="text-2xl font-bold">{Math.max(0, (ride.arriveAt - now) / 1000).toFixed(1)}초</p>
         <p className="text-xs text-neutral-400">

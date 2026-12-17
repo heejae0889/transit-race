@@ -13,9 +13,19 @@ export type MapMarker = {
   position: LatLng;
   kind: 'me' | 'opponent' | 'destination' | 'pin' | 'subway' | 'bus';
   label?: string;
-  /** 바라보는 방향 (도, 0 = 북). 있으면 내 위치 점에 부채꼴 시야를 그린다 */
+  /** 바라보는 방향 (도, 0 = 북). 있으면 방향 표시를 그린다 */
   heading?: number;
+  /** cone = 지도 앱식 부채꼴, arrow = GTA식 흰 화살표 */
+  variant?: 'cone' | 'arrow';
 };
+
+/** GTA 미니맵식 흰 화살표 */
+function arrowElement(): HTMLDivElement {
+  const el = document.createElement('div');
+  el.style.cssText =
+    'width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:20px solid #fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.8));pointer-events:none';
+  return el;
+}
 
 /** 내 위치 점 + 바라보는 방향 부채꼴 (지도 앱처럼). 마커 회전으로 방향을 맞춘다 */
 function headingElement(): HTMLDivElement {
@@ -40,6 +50,14 @@ type Props = {
   line?: { points: LatLng[]; color: string } | null;
   follow?: boolean;
   zoom?: number;
+  /** false면 클릭·드래그·확대가 모두 꺼진다 (GTA 미니맵) */
+  interactive?: boolean;
+  /** 지도 위쪽이 가리키는 방위 (0 = 북쪽이 위). 미니맵은 바라보는 방향이 위로 오게 한다 */
+  bearing?: number;
+  /** 내 위치를 아래쪽으로 내려 보이게 할 여백 (px) */
+  padTop?: number;
+  /** false면 큰 출처 표시를 숨긴다 (작은 미니맵은 바깥에서 짧게 표시) */
+  attribution?: boolean;
   onPick?: (pos: LatLng) => void;
 };
 
@@ -68,7 +86,18 @@ const MARKER_STYLE: Record<MapMarker['kind'], string> = {
   bus: 'width:12px;height:12px;border-radius:3px;background:#2563eb;border:2px solid #fff',
 };
 
-export default function MiniMap({ center, markers, line, follow = true, zoom = 15, onPick }: Props) {
+export default function MiniMap({
+  center,
+  markers,
+  line,
+  follow = true,
+  zoom = 15,
+  interactive = true,
+  bearing = 0,
+  padTop = 0,
+  attribution = true,
+  onPick,
+}: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const markerRefs = useRef<globalThis.Map<string, Marker>>(new globalThis.Map());
@@ -86,7 +115,9 @@ export default function MiniMap({ center, markers, line, follow = true, zoom = 1
       style: STYLE,
       center: [center.lng, center.lat],
       zoom,
-      attributionControl: { compact: true },
+      bearing,
+      interactive,
+      attributionControl: attribution ? { compact: true } : false,
       // 더블클릭은 핑 찍기에 쓰므로 확대는 끈다. 확대·축소는 마우스 휠 / 트랙패드 두 손가락 위아래(scrollZoom 기본값)
       doubleClickZoom: false,
     });
@@ -114,8 +145,14 @@ export default function MiniMap({ center, markers, line, follow = true, zoom = 1
   }, []);
 
   useEffect(() => {
-    if (follow) map.current?.easeTo({ center: [center.lng, center.lat], duration: 300 });
-  }, [center.lat, center.lng, follow]);
+    if (!follow) return;
+    map.current?.easeTo({
+      center: [center.lng, center.lat],
+      bearing,
+      padding: { top: padTop, bottom: 0, left: 0, right: 0 },
+      duration: 250,
+    });
+  }, [center.lat, center.lng, follow, bearing, padTop]);
 
   useEffect(() => {
     const m = map.current;
@@ -128,7 +165,7 @@ export default function MiniMap({ center, markers, line, follow = true, zoom = 1
       if (!marker) {
         let node: HTMLDivElement;
         if (mk.heading !== undefined) {
-          node = headingElement();
+          node = mk.variant === 'arrow' ? arrowElement() : headingElement();
         } else {
           node = document.createElement('div');
           node.style.cssText = MARKER_STYLE[mk.kind];
