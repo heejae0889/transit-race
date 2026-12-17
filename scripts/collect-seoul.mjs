@@ -352,8 +352,16 @@ try {
   }
 
   console.log('5) 지하철 노선 순서 (OpenStreetMap)');
-  const subwayLines = await collectSubwayLines();
-  if (!subwayLines.length) console.log('  받지 못했어요. 게임에는 2호선만 들어가요. 나중에 다시 실행해 주세요.');
+  let subwayLines = await collectSubwayLines();
+  const linesFile = join(OUT_DIR, 'subway-lines.json');
+  if (subwayLines.length) {
+    writeFileSync(linesFile, JSON.stringify({ source: '© OpenStreetMap contributors (ODbL), Overpass API', fetchedAt: new Date().toISOString(), lines: subwayLines }));
+  } else if (existsSync(linesFile)) {
+    subwayLines = JSON.parse(readFileSync(linesFile, 'utf8')).lines;
+    console.log(`  받지 못해서, 예전에 받아 둔 노선 ${subwayLines.length}개(${linesFile})를 그대로 써요.`);
+  } else {
+    console.log('  받지 못했어요. 게임에는 2호선만 들어가요. 나중에 다시 실행해 주세요.');
+  }
 
   const out = {
     region: REGION,

@@ -13,7 +13,7 @@
 //   - 같은 이름의 역(예: 강남 2호선·신분당선)은 하나로 합치고, 출구는 이름으로 붙인다
 //   - 소요 시간은 역 사이 거리 ÷ 표정속도로 추정한다
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SRC = process.argv[2] ?? join('data', 'seoul', 'gangnam.json');
@@ -135,20 +135,26 @@ const LINE_STYLE = {
   '1': '#0052a4', '2': '#00a84d', '3': '#ef7c1c', '4': '#00a5de', '5': '#996cac', '6': '#cd7c2f', '7': '#747f00',
   '8': '#e6186c', '9': '#bdb092', 신분당: '#d4003b', 수인분당: '#f5a200',
 };
-// 노선별 배차(분) — 시간표 연결 전 추정값
-const LINE_HEADWAY = { '2': 3, '3': 5, '7': 5, '9': 5, 신분당: 5, 수인분당: 7 };
+// 노선별 배차(분) — 시간표 연결 전 추정값. 급행은 일반보다 드물다
+const LINE_HEADWAY = { '2': 3, '3': 5, '7': 5, '9': 7, 신분당: 5, 수인분당: 7, '9 급행': 8, '수인분당 급행': 30 };
 const SUBWAY_KMH = 33; // 표정속도 (정차 포함 평균)
 
 function lineKey(rel) {
   const txt = `${rel.ref ?? ''} ${rel.name ?? ''}`;
-  if (/신분당/.test(txt)) return '신분당';
-  if (/수인|분당/.test(txt)) return '수인분당';
+  const express = /급행/.test(rel.name ?? '') ? ' 급행' : '';
+  if (/신분당/.test(txt)) return '신분당' + express;
+  if (/수인|분당/.test(txt)) return '수인분당' + express;
   const m = txt.match(/(\d)\s*호선/) ?? String(rel.ref ?? '').match(/^(\d)$/);
-  return m ? m[1] : null;
+  return m ? m[1] + express : null;
 }
+const lineName = (key) => {
+  const [base, express] = key.split(' ');
+  return (/^\d$/.test(base) ? `${base}호선` : `${base}선`) + (express ? ' 급행' : '');
+};
 
 const subwayRoutes = [];
 const usedStations = new Set();
+const runSeen = new Set(); // 지역 안 구간이 같은 노선(종점만 다른 운행 계통)은 하나만
 function addLine(key, names, { oneWay, idSuffix }) {
   const ids = [];
   for (const n of names) {
@@ -166,6 +172,9 @@ function addLine(key, names, { oneWay, idSuffix }) {
   if (ids.length >= 2) pushRun();
   function pushRun() {
     const list = [...ids];
+    const sig = key + ':' + list.join('>');
+    if (runSeen.has(sig)) return;
+    runSeen.add(sig);
     const segKm = [];
     const segMin = [];
     for (let k = 1; k < list.length; k++) {
@@ -179,8 +188,8 @@ function addLine(key, names, { oneWay, idSuffix }) {
     subwayRoutes.push({
       id: `subway-${key}-${idSuffix}-${subwayRoutes.length}`,
       mode: 'subway',
-      name: /^\d$/.test(key) ? `${key}호선` : `${key}선`,
-      color: LINE_STYLE[key] ?? '#888',
+      name: lineName(key),
+      color: LINE_STYLE[key.split(' ')[0]] ?? '#888',
       stopIds: list,
       segmentMin: segMin,
       segmentKm: segKm,
@@ -192,16 +201,15 @@ function addLine(key, names, { oneWay, idSuffix }) {
 }
 
 let subwaySource;
-if (Array.isArray(data.subwayLines) && data.subwayLines.length) {
+// 노선 순서: 수집 데이터에 있으면 그것, 없으면 따로 받아 둔 data/seoul/subway-lines.json
+const LINES_FILE = join('data', 'seoul', 'subway-lines.json');
+let subwayLines = Array.isArray(data.subwayLines) && data.subwayLines.length ? data.subwayLines : null;
+if (!subwayLines && existsSync(LINES_FILE)) subwayLines = JSON.parse(readFileSync(LINES_FILE, 'utf8')).lines;
+if (subwayLines?.length) {
   subwaySource = 'OSM 노선 관계';
-  const seen = new Set();
-  for (const rel of data.subwayLines) {
+  for (const rel of subwayLines) {
     const key = lineKey(rel);
-    if (!key) continue;
-    const sig = key + ':' + rel.stops.join('>');
-    if (seen.has(sig)) continue;
-    seen.add(sig);
-    addLine(key, rel.stops, { oneWay: true, idSuffix: rel.id });
+    if (key) addLine(key, rel.stops, { oneWay: true, idSuffix: rel.id });
   }
 } else {
   subwaySource = '2호선만 (노선 순서 데이터 없음)';
