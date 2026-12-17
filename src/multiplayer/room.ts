@@ -8,7 +8,7 @@
 // Supabase 설정(NEXT_PUBLIC_SUPABASE_URL/ANON_KEY)이 없으면 같은 브라우저의 탭끼리만 통하는
 // BroadcastChannel로 대신한다 (개발·테스트용).
 
-import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 
 export type PlayerResult = {
   arrived: boolean;
@@ -75,6 +75,7 @@ export function snapshot(players: RoomPlayer[]): RoomSnapshot {
 class SupabaseTransport implements RoomTransport {
   readonly kind = 'supabase' as const;
   private channel: RealtimeChannel | null = null;
+  private client: SupabaseClient | null = null;
   constructor(
     private code: string,
     private myId: string,
@@ -83,7 +84,12 @@ class SupabaseTransport implements RoomTransport {
   ) {}
 
   async connect(meta: PlayerMeta, onChange: (players: RoomPlayer[]) => void) {
-    const client = createClient(this.url, this.key, { auth: { persistSession: false } });
+    // 연결마다 따로 만든다: 같은 채널 이름을 다른 연결과 나눠 쓰지 않게 (개발 모드는 연결·해제를 두 번 한다).
+    // 로그인을 쓰지 않으니 세션은 저장하지 않고, 저장소 이름도 연결마다 달리해 '같은 저장소 키' 경고를 없앤다
+    const client = createClient(this.url, this.key, {
+      auth: { persistSession: false, autoRefreshToken: false, storageKey: `transit-race-${this.myId}-${Date.now()}` },
+    });
+    this.client = client;
     const ch = client.channel(`transit-race:room:${this.code}`, { config: { presence: { key: this.myId } } });
     this.channel = ch;
     ch.on('presence', { event: 'sync' }, () => {
@@ -106,9 +112,13 @@ class SupabaseTransport implements RoomTransport {
   }
   async leave() {
     if (!this.channel) return;
-    await this.channel.untrack();
-    await this.channel.unsubscribe();
+    const ch = this.channel;
+    const client = this.client;
     this.channel = null;
+    this.client = null;
+    await ch.untrack();
+    await client?.removeChannel(ch);
+    client?.realtime.disconnect();
   }
 }
 
