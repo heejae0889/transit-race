@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { distanceMeters, offsetPoint, type LatLng } from '@/game/geo';
 import { clickBearing, clickGroundDistance, roadviewFov } from './clickBearing';
 import { loadKakao } from './kakao';
@@ -29,7 +29,7 @@ function hideNavigationLayer(container: HTMLElement) {
   if (layer && layer.style.display !== 'none') layer.style.display = 'none';
 }
 
-export default function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
+function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const rv = useRef<any>(null);
@@ -38,6 +38,7 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
   const observerRef = useRef<MutationObserver | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const cb = useRef({ onMoved, onPan });
   useEffect(() => {
     cb.current = { onMoved, onPan };
@@ -62,21 +63,20 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
     const kakao = window.kakao;
     if (!kakao || !rv.current) return;
     const currentId = rv.current.getPanoId();
-    const tries = [0, 4, 8, 12, 18];
-    const attempt = (i: number) => {
-      if (i >= tries.length) {
-        setError('그쪽에는 로드뷰가 없어요. 다른 곳을 더블클릭해 보세요.');
-        return;
-      }
-      const d = distance + tries[i];
+    // 후보 지점들을 한꺼번에 물어보고, 가까운 순서대로 지금 사진이 아닌 첫 사진으로 간다
+    const tries = [0, 4, 8, 12, 18].map((extra) => {
+      const d = distance + extra;
       const target = offsetPoint(from, bearing, d);
       const latlng = new kakao.maps.LatLng(target.lat, target.lng);
-      client.current.getNearestPanoId(latlng, Math.max(8, d * 0.3), (panoId: number | null) => {
-        if (panoId && panoId !== currentId) rv.current.setPanoId(panoId, latlng);
-        else attempt(i + 1);
-      });
-    };
-    attempt(0);
+      return new Promise<{ panoId: number | null; latlng: any }>((resolve) =>
+        client.current.getNearestPanoId(latlng, Math.max(8, d * 0.3), (panoId: number | null) => resolve({ panoId, latlng })),
+      );
+    });
+    Promise.all(tries).then((results) => {
+      const hit = results.find((r) => r.panoId && r.panoId !== currentId);
+      if (hit) rv.current.setPanoId(hit.panoId, hit.latlng);
+      else setError('그쪽에는 로드뷰가 없어요. 다른 곳을 더블클릭해 보세요.');
+    });
   };
 
   // 처음 한 번: SDK 로드, 로드뷰 생성
@@ -132,6 +132,7 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
       const fov = roadviewFov(vp.zoom ?? 0);
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+      setRipple({ x, y, key: Date.now() }); // 누른 곳을 바로 표시해서 반응을 느끼게
       const bearing = clickBearing(vp.pan, fov, x, rect.width);
       const distance = clickGroundDistance(TILT_DOWN_SIGN * (vp.tilt ?? 0), fov, y, rect.width, rect.height);
       const p = rv.current.getPosition();
@@ -180,6 +181,14 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
   return (
     <div ref={wrap} className="absolute inset-0">
       <div ref={el} className="absolute inset-0" />
+      {ripple && (
+        <span
+          key={ripple.key}
+          className="pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full border-2 border-white/90"
+          style={{ left: ripple.x, top: ripple.y }}
+          onAnimationIteration={() => setRipple(null)}
+        />
+      )}
       {error && (
         <div className="absolute left-1/2 top-28 -translate-x-1/2 rounded-lg bg-black/80 px-4 py-2 text-sm text-amber-300">
           {error}
@@ -188,3 +197,5 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
     </div>
   );
 }
+
+export default memo(KakaoRoadview);

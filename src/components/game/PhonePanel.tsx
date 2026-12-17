@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { BoardingOption } from '@/game/engine';
 import type { LatLng } from '@/game/geo';
 import MiniMap, { type MapMarker } from './MiniMap';
@@ -26,7 +26,7 @@ type Props = {
 
 type Tab = 'map' | 'chat' | 'card';
 
-export default function PhonePanel(p: Props) {
+function PhonePanel(p: Props) {
   const [tab, setTab] = useState<Tab>('map');
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-[32px] border-4 border-neutral-700 bg-neutral-950 shadow-2xl">
@@ -146,3 +146,5 @@ export default function PhonePanel(p: Props) {
     </div>
   );
 }
+
+export default memo(PhonePanel);
