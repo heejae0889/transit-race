@@ -6,11 +6,8 @@ import { distanceMeters, offsetPoint, type LatLng } from '@/game/geo';
 import { clickBearing, clickGroundDistance, roadviewFov } from './clickBearing';
 import { loadKakao } from './kakao';
 
-export type RoadviewMarker = { id: string; position: LatLng; label: string; color: string };
-
 type Props = {
   position: LatLng;
-  markers: RoadviewMarker[];
   onMoved: (pos: LatLng) => void;
   onPan: (pan: number) => void;
 };
@@ -29,14 +26,12 @@ function hideNavigationLayer(container: HTMLElement) {
   if (layer && layer.style.display !== 'none') layer.style.display = 'none';
 }
 
-function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
+function KakaoRoadview({ position, onMoved, onPan }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const rv = useRef<any>(null);
   const client = useRef<any>(null);
-  const overlays = useRef<any[]>([]);
   const observerRef = useRef<MutationObserver | null>(null);
-  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const cb = useRef({ onMoved, onPan });
@@ -108,7 +103,6 @@ function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
         observer.observe(el.current, { childList: true, subtree: true });
         observerRef.current = observer;
         kakao.maps.event.addListener(rv.current, 'init', () => {
-          setReady(true);
           cb.current.onPan(rv.current.getViewpoint().pan); // 처음 바라보는 방향도 지도에 반영
         });
         kakao.maps.event.addListener(rv.current, 'position_changed', () => {
@@ -167,26 +161,6 @@ function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
     if (distanceMeters(current, position) > 15) jumpTo(position, 60);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position.lat, position.lng]);
-
-  // 핑, 도착지, 상대 표시
-  useEffect(() => {
-    const kakao = window.kakao;
-    if (!ready || !kakao) return;
-    overlays.current.forEach((o) => o.setMap(null));
-    overlays.current = markers.map((m) => {
-      const content = document.createElement('div');
-      content.style.cssText = `padding:4px 10px;border-radius:999px;background:${m.color};color:#fff;font:600 13px system-ui;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.4)`;
-      content.textContent = m.label;
-      const o = new kakao.maps.CustomOverlay({
-        position: new kakao.maps.LatLng(m.position.lat, m.position.lng),
-        content,
-        xAnchor: 0.5,
-        yAnchor: 1,
-      });
-      o.setMap(rv.current);
-      return o;
-    });
-  }, [markers, ready]);
 
   return (
     <div ref={wrap} className="absolute inset-0">

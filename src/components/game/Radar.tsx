@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import type { LatLng } from '@/game/geo';
+import { bearingDeg, distanceMeters, type LatLng } from '@/game/geo';
 import type { MapMarker } from './MiniMap';
 
 const MiniMap = dynamic(() => import('./MiniMap'), { ssr: false });
@@ -10,12 +10,24 @@ const MiniMap = dynamic(() => import('./MiniMap'), { ssr: false });
 const W = 290;
 const H = 180;
 const PAD_TOP = 70; // 내 위치를 아래쪽에 두기 (GTA처럼 앞쪽이 더 많이 보이게)
+const ZOOM = 16.3;
+const EDGE = 10; // 테두리 안쪽 여백 (px)
+
+// 미니맵 위에서 내 위치(화살표)의 화면 좌표
+const CX = W / 2;
+const CY = H / 2 + PAD_TOP / 2;
+
+export type RadarTarget = { id: string; position: LatLng; kind: 'destination' | 'pin' };
 
 type Props = {
   position: LatLng;
   heading: number;
+  /** 지도에 그대로 그리는 마커 (역, 정류장, 내 화살표) */
   markers: MapMarker[];
-  /** HUD: 남은 시간·돈 */
+  /** 범위 밖이면 테두리에 붙는 표시 (도착지, 핑) */
+  targets: RadarTarget[];
+  /** 출발지 → 도착지 진행률 (0~1) */
+  progress: number;
   timerStart: number;
   timerLimitSec: number;
   timerEnd: number | null;
@@ -23,22 +35,44 @@ type Props = {
   budget: number;
 };
 
+/** 미니맵 1픽셀이 몇 m인지 (MapLibre 기준 세계 크기 512 × 2^zoom) */
+const metersPerPixel = (lat: number) => (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** ZOOM);
+
 /**
- * GTA식 미니맵: 바라보는 방향이 위로 오게 회전, 클릭 불가.
- * 아래 막대: 초록 = 남은 시간, 파랑 = 교통카드 잔액, 노랑 = 비워 둠 (상대 진행 표시 예정)
+ * 내 위치 기준으로 대상의 미니맵 위 좌표를 구한다.
+ * 범위 안이면 그 자리, 밖이면 같은 방향으로 테두리에 붙인다 (마인크래프트 지도처럼).
  */
-function Radar(p: Props) {
-  // 북쪽 표시(N)를 미니맵 테두리에 둔다: 화면 위가 heading이므로 북쪽은 -heading 방향
-  const a = (-p.heading * Math.PI) / 180;
-  const cx = W / 2;
-  const cy = H / 2 + PAD_TOP / 2;
+function radarPoint(me: LatLng, heading: number, target: LatLng) {
+  const d = distanceMeters(me, target) / metersPerPixel(me.lat);
+  const a = ((bearingDeg(me, target) - heading) * Math.PI) / 180; // 화면 위 = 바라보는 방향
+  const vx = Math.sin(a);
+  const vy = -Math.cos(a);
+  const x = CX + vx * d;
+  const y = CY + vy * d;
+  const inside = x >= EDGE && x <= W - EDGE && y >= EDGE && y <= H - EDGE;
+  if (inside) return { x, y, inside };
+  const t = Math.min(
+    Math.abs(vx) > 1e-6 ? (vx > 0 ? W - EDGE - CX : CX - EDGE) / Math.abs(vx) : Infinity,
+    Math.abs(vy) > 1e-6 ? (vy > 0 ? H - EDGE - CY : CY - EDGE) / Math.abs(vy) : Infinity,
+  );
+  return { x: CX + vx * t, y: CY + vy * t, inside };
+}
+
+/** 북쪽 표시 위치 (항상 테두리) */
+function northPoint(heading: number) {
+  const a = (-heading * Math.PI) / 180;
   const vx = Math.sin(a);
   const vy = -Math.cos(a);
   const t = Math.min(
-    Math.abs(vx) > 1e-6 ? (vx > 0 ? W - 12 - cx : cx - 12) / Math.abs(vx) : Infinity,
-    Math.abs(vy) > 1e-6 ? (vy > 0 ? H - 12 - cy : cy - 12) / Math.abs(vy) : Infinity,
+    Math.abs(vx) > 1e-6 ? (vx > 0 ? W - 12 - CX : CX - 12) / Math.abs(vx) : Infinity,
+    Math.abs(vy) > 1e-6 ? (vy > 0 ? H - 12 - CY : CY - 12) / Math.abs(vy) : Infinity,
   );
+  return { x: CX + vx * t, y: CY + vy * t };
+}
 
+/** GTA식 미니맵: 바라보는 방향이 위로 오게 회전, 클릭 불가 */
+function Radar(p: Props) {
+  const n = northPoint(p.heading);
   return (
     <div className="pointer-events-none select-none" style={{ width: W }}>
       <div className="relative overflow-hidden border-2 border-black/70 shadow-lg" style={{ width: W, height: H }}>
@@ -48,25 +82,39 @@ function Radar(p: Props) {
           interactive={false}
           bearing={p.heading}
           padTop={PAD_TOP}
-          zoom={16.3}
+          zoom={ZOOM}
           attribution={false}
         />
-        <span className="absolute bottom-0.5 right-1 text-[8px] text-black/70">© OpenStreetMap</span>
+        {p.targets.map((t) => {
+          const pt = radarPoint(p.position, p.heading, t.position);
+          return <TargetIcon key={t.id} kind={t.kind} x={pt.x} y={pt.y} edge={!pt.inside} />;
+        })}
         <div
           className="absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/80 text-[10px] font-bold text-white"
-          style={{ left: cx + vx * t, top: cy + vy * t }}
+          style={{ left: n.x, top: n.y }}
         >
           N
         </div>
+        <span className="absolute bottom-0.5 right-1 text-[8px] text-black/70">© OpenStreetMap</span>
       </div>
       <Hud {...p} />
     </div>
   );
 }
 
-export type HudProps = Pick<Props, 'timerStart' | 'timerLimitSec' | 'timerEnd' | 'money' | 'budget'>;
+function TargetIcon({ kind, x, y, edge }: { kind: RadarTarget['kind']; x: number; y: number; edge: boolean }) {
+  const size = edge ? 10 : 14;
+  const style: React.CSSProperties =
+    kind === 'destination'
+      ? { width: size, height: size, background: '#facc15', border: '2px solid #111', transform: 'translate(-50%,-50%) rotate(45deg)' }
+      : { width: size, height: size, background: '#a855f7', border: '2px solid #fff', borderRadius: '50%', transform: 'translate(-50%,-50%)' };
+  return <div className="absolute" style={{ left: x, top: y, opacity: edge ? 0.85 : 1, ...style }} />;
+}
 
-export function Hud({ timerStart, timerLimitSec, timerEnd, money, budget }: HudProps) {
+export type HudProps = Pick<Props, 'timerStart' | 'timerLimitSec' | 'timerEnd' | 'money' | 'budget' | 'progress'>;
+
+/** 아래 막대: 초록 = 남은 시간, 파랑 = 교통카드 잔액, 노랑 = 레이스 진행률 (상대 눈금은 실시간 대전 때 추가) */
+export function Hud({ timerStart, timerLimitSec, timerEnd, money, budget, progress }: HudProps) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (timerEnd !== null) return;
@@ -80,7 +128,7 @@ export function Hud({ timerStart, timerLimitSec, timerEnd, money, budget }: HudP
     <div className="mt-1 flex h-[18px] gap-[3px] bg-black/70 p-[3px]">
       <Bar flex={2} fill={remaining / timerLimitSec} color={remaining < 60 ? '#ef4444' : '#5cb85c'} text={timeText} />
       <Bar flex={1} fill={budget > 0 ? money / budget : 0} color="#3b82c4" text={`${money.toLocaleString()}원`} />
-      <Bar flex={1} fill={0} color="#d4a72c" text="" />
+      <ProgressBar progress={progress} />
     </div>
   );
 }
@@ -91,6 +139,20 @@ function Bar({ flex, fill, color, text }: { flex: number; fill: number; color: s
       <div className="absolute inset-y-0 left-0" style={{ width: `${Math.max(0, Math.min(1, fill)) * 100}%`, background: color }} />
       <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold leading-none text-white [text-shadow:0_0_2px_#000]">
         {text}
+      </span>
+    </div>
+  );
+}
+
+/** 레이스 진행 막대: 노란 채움 = 내 진행률, 흰 눈금 = 나 (상대는 빨간 눈금으로 추가 예정) */
+function ProgressBar({ progress }: { progress: number }) {
+  const p = Math.max(0, Math.min(1, progress));
+  return (
+    <div className="relative flex-1 overflow-hidden" style={{ background: '#d4a72c40' }} title="도착지까지 진행률">
+      <div className="absolute inset-y-0 left-0" style={{ width: `${p * 100}%`, background: '#d4a72c' }} />
+      <div className="absolute inset-y-0 w-[2px] bg-white" style={{ left: `calc(${p * 100}% - 1px)` }} />
+      <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold leading-none text-white [text-shadow:0_0_2px_#000]">
+        {Math.round(p * 100)}%
       </span>
     </div>
   );

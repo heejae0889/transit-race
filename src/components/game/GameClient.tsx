@@ -21,7 +21,7 @@ import {
   type GameState,
   type Ride,
 } from '@/game/engine';
-import type { LatLng } from '@/game/geo';
+import { distanceMeters, type LatLng } from '@/game/geo';
 import { SAMPLE_DATA, SAMPLE_PROBLEM } from '@/game/sampleData';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
@@ -39,6 +39,15 @@ const data = SAMPLE_DATA;
 const problem = SAMPLE_PROBLEM;
 
 // 정류장·역·도착지 마커는 판 내내 바뀌지 않으므로 한 번만 만든다
+const STOP_MARKERS: MapMarker[] = data.stops
+  .filter((s) => s.kind !== 'subway_entrance')
+  .map((s) => ({
+    id: s.id,
+    position: s.position,
+    kind: s.kind === 'bus_stop' ? ('bus' as const) : ('subway' as const),
+    label: s.name,
+  }));
+const START_DISTANCE = distanceMeters(problem.start, problem.destination);
 const STATIC_MARKERS: MapMarker[] = [
   ...data.stops
     .filter((s) => s.kind !== 'subway_entrance')
@@ -132,10 +141,19 @@ export default function GameClient() {
   );
   const heading = state?.heading ?? 0;
   // 미니맵: GTA식 흰 화살표 / 큰 지도: 지도 앱식 부채꼴
+  // 미니맵: 역·정류장은 지도 마커로, 도착지·핑은 범위 밖이면 테두리에 붙는 표시로 그린다
   const radarMarkers: MapMarker[] = useMemo(
-    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
-    [pinMarkers, position, heading],
+    () => [...STOP_MARKERS, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
+    [position, heading],
   );
+  const radarTargets = useMemo(
+    () => [
+      { id: 'dest', position: problem.destination, kind: 'destination' as const },
+      ...(pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, kind: 'pin' as const })),
+    ],
+    [pins],
+  );
+  const progress = Math.max(0, 1 - distanceMeters(position, problem.destination) / START_DISTANCE);
   const bigMapMarkers: MapMarker[] = useMemo(
     () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading, variant: 'cone' }],
     [pinMarkers, position, heading],
@@ -161,7 +179,7 @@ export default function GameClient() {
         {ride ? (
           <RideView ride={ride} pinMarkers={pinMarkers} ratio={state.ratio} />
         ) : useKakao ? (
-          <KakaoRoadview position={state.position} markers={targets} onMoved={onMoved} onPan={onPan} />
+          <KakaoRoadview position={state.position} onMoved={onMoved} onPan={onPan} />
         ) : (
           <MockStreetView
             position={state.position}
@@ -187,6 +205,8 @@ export default function GameClient() {
             position={state.position}
             heading={state.heading}
             markers={radarMarkers}
+            targets={radarTargets}
+            progress={progress}
             timerStart={state.startedAt}
             timerLimitSec={state.problem.timeLimitSec}
             timerEnd={state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : null}
@@ -201,6 +221,7 @@ export default function GameClient() {
               timerEnd={null}
               money={state.money}
               budget={state.problem.budget}
+              progress={progress}
             />
           </div>
         )}
