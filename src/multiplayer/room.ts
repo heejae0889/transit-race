@@ -22,6 +22,7 @@ export type PlayerResult = {
   walkedM: number; // 걸은 거리
   fareSpent: number; // 쓴 돈
   gaveUp: boolean;
+  wonByForfeit: boolean; // 상대가 모두 나가거나 포기해서 이김
 };
 
 export type RoomRound = { no: number; seed: number; startAt: number };

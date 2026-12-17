@@ -28,7 +28,14 @@ export type Phase =
   | { kind: 'exit_select'; stationId: string; fromRouteId?: string }
   | { kind: 'arrived'; at: number }
   | { kind: 'timeout'; at: number }
-  | { kind: 'gave_up'; at: number };
+  | { kind: 'gave_up'; at: number }
+  /** 멀티플레이: 같이 출발한 상대가 모두 나가거나 포기해서 이김 */
+  | { kind: 'won_by_forfeit'; at: number };
+
+export type EndedPhase = Extract<Phase, { at: number }>;
+/** 판이 끝났는지 (도착·시간 종료·포기·상대 기권승) */
+export const isOver = (phase: Phase): phase is EndedPhase =>
+  phase.kind === 'arrived' || phase.kind === 'timeout' || phase.kind === 'gave_up' || phase.kind === 'won_by_forfeit';
 
 export type LogEntry = { at: number; text: string };
 
@@ -78,7 +85,7 @@ export function gameMinuteOfDay(state: GameState, now: number): number {
 
 /** 기록 (초) = 실제로 흐른 시간 + 대중교통 벌점 */
 export function recordSeconds(state: GameState, now: number): number {
-  const end = state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up' ? state.phase.at : now;
+  const end = isOver(state.phase) ? state.phase.at : now;
   return (end - state.startedAt) / 1000 + state.penaltySec;
 }
 
@@ -295,7 +302,7 @@ export function tick(state: GameState, _data: TransitData, now: number): GameSta
 }
 
 function checkTimeout(state: GameState, now: number): GameState {
-  if (state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up') return state;
+  if (isOver(state.phase)) return state;
   if (remainingSeconds(state, now) > 0) return state;
   // 벌점 때문에 제한 시간을 넘긴 경우도 끝나는 시각은 '지금'
   return { ...state, phase: { kind: 'timeout', at: now }, log: [...state.log, { at: now, text: '시간 종료' }] };
@@ -304,11 +311,12 @@ function checkTimeout(state: GameState, now: number): GameState {
 /** 끝난 판의 지표 (결과 화면·멀티플레이 순위용) */
 export function finishSummary(state: GameState) {
   const ph = state.phase;
-  const at = ph.kind === 'arrived' || ph.kind === 'timeout' || ph.kind === 'gave_up' ? ph.at : Date.now();
+  const at = isOver(ph) ? ph.at : Date.now();
   const r1 = (x: number) => Math.round(x * 10) / 10;
   return {
     arrived: ph.kind === 'arrived',
     gaveUp: ph.kind === 'gave_up',
+    wonByForfeit: ph.kind === 'won_by_forfeit',
     recordSec: r1(recordSeconds(state, at)),
     realSec: r1((at - state.startedAt) / 1000),
     penaltySec: r1(state.penaltySec),
@@ -323,8 +331,18 @@ export function finishSummary(state: GameState) {
 
 /** 포기: 그 자리에서 '도착 못 함'으로 끝낸다 */
 export function giveUp(state: GameState, now: number): GameState {
-  if (state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up') return state;
+  if (isOver(state.phase)) return state;
   return { ...state, phase: { kind: 'gave_up', at: now }, log: [...state.log, { at: now, text: '포기' }] };
+}
+
+/** 멀티플레이: 같이 출발한 상대가 모두 나가거나 포기하면, 아직 달리는 나는 그 자리에서 이긴다 */
+export function winByForfeit(state: GameState, now: number): GameState {
+  if (isOver(state.phase)) return state;
+  return {
+    ...state,
+    phase: { kind: 'won_by_forfeit', at: now },
+    log: [...state.log, { at: now, text: '상대가 모두 나가거나 포기해서 승리' }],
+  };
 }
 
 export function exitsOf(data: TransitData, stationId: string): DataStop[] {

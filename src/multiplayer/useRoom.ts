@@ -29,6 +29,8 @@ export function useRoom(code: string) {
   const [myId] = useState(myPlayerId);
   const [meta, setMeta] = useState<PlayerMeta>(() => ({ name: loadName(), joinedAt: Date.now(), round: null, result: null }));
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
+  // 한 번이라도 본 사람의 마지막 상태 (판 도중에 나간 사람을 알아보려고)
+  const [everSeen, setEverSeen] = useState<Record<string, RoomPlayer>>({});
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [error, setError] = useState<string | null>(null);
   const transport = useRef<RoomTransport | null>(null);
@@ -37,7 +39,15 @@ export function useRoom(code: string) {
   useEffect(() => {
     const t = makeTransport(code, myId);
     transport.current = t;
-    t.connect(metaRef.current, setPlayers)
+    const onChange = (list: RoomPlayer[]) => {
+      setPlayers(list);
+      setEverSeen((prev) => {
+        const next = { ...prev };
+        for (const p of list) next[p.id] = p;
+        return next;
+      });
+    };
+    t.connect(metaRef.current, onChange)
       .then(() => setStatus('connected'))
       .catch((e: Error) => {
         setStatus('error');
@@ -94,6 +104,7 @@ export function useRoom(code: string) {
     myId,
     meta,
     snap,
+    everSeen,
     status,
     error,
     isHost: snap.hostId === myId,

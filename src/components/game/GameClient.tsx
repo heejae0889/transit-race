@@ -15,6 +15,8 @@ import {
   nearDestination,
   gameMinuteOfDay,
   giveUp,
+  isOver,
+  winByForfeit,
   recordSeconds,
   setHeading,
   setPosition,
@@ -65,7 +67,7 @@ export type RankRow = {
   id: string;
   name: string;
   me: boolean;
-  state: 'arrived' | 'dnf' | 'running';
+  state: 'arrived' | 'dnf' | 'running' | 'left';
   rank?: number; // 끝난 사람만 (달리는 중이면 없음)
   result?: PlayerResult;
 };
@@ -80,6 +82,8 @@ export type RoomProps = {
   onFinish: (r: PlayerResult) => void;
   onNextRound: () => void;
   nextRoundBusy: boolean;
+  /** 같이 출발한 상대가 모두 나가거나 포기함 → 아직 달리는 나는 바로 이긴다 */
+  autoWin: boolean;
 };
 
 export default function GameClient({ room }: { room?: RoomProps } = {}) {
@@ -128,14 +132,28 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
   useEffect(() => {
     if (!onFinish || reported.current || !state) return;
     const ph = state.phase;
-    if (ph.kind !== 'arrived' && ph.kind !== 'timeout' && ph.kind !== 'gave_up') return;
+    if (!isOver(ph)) return;
     reported.current = true;
     onFinish(finishSummary(state));
   }, [state, onFinish]);
 
-  // 하차·시간 종료 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
+  // 멀티플레이 자동 승리 여부는 아래 타이머가 읽는다
+  const autoWinRef = useRef(false);
   useEffect(() => {
-    const id = setInterval(() => setState((s) => (s ? tick(s, data, Date.now()) : s)), 100);
+    autoWinRef.current = Boolean(room?.autoWin);
+  }, [room?.autoWin]);
+
+  // 시간 종료·자동 승리 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
+  useEffect(() => {
+    const id = setInterval(
+      () =>
+        setState((s) => {
+          if (!s) return s;
+          const now = Date.now();
+          return autoWinRef.current ? winByForfeit(s, now) : tick(s, data, now);
+        }),
+      100,
+    );
     return () => clearInterval(id);
   }, []);
 
@@ -268,7 +286,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
 
   if (!state) return <div className="flex h-screen items-center justify-center bg-black text-white">불러오는 중…</div>;
 
-  const ended = state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up';
+  const ended = isOver(state.phase);
   // 남은 시간 막대는 벌점만큼 미리 줄어 있다: 시작 시각을 벌점만큼 앞당겨 넘긴다
   const timerStart = state.startedAt - state.penaltySec * 1000;
 
@@ -421,7 +439,7 @@ const fmtClock = (minuteOfDay: number) => {
 
 /** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
 function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () => void; onNew: () => void }) {
-  if (state.phase.kind !== 'arrived' && state.phase.kind !== 'timeout' && state.phase.kind !== 'gave_up') return null;
+  if (!isOver(state.phase)) return null;
   const at = state.phase.at;
   const real = (at - state.startedAt) / 1000;
   const arrived = state.phase.kind === 'arrived';

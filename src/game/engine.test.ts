@@ -9,6 +9,7 @@ import {
   exitsOf,
   finishSummary,
   giveUp,
+  winByForfeit,
   recordSeconds,
   remainingSeconds,
   tick,
@@ -131,6 +132,12 @@ describe('engine', () => {
 
     const g = giveUp(createGame(PROBLEM, T0), T0 + 2000);
     expect(g.phase).toEqual({ kind: 'gave_up', at: T0 + 2000 });
+
+    // 멀티플레이: 상대가 모두 나가거나 포기하면 기권승. 이미 끝난 판은 그대로
+    const w = winByForfeit(createGame(PROBLEM, T0), T0 + 3000);
+    expect(w.phase).toEqual({ kind: 'won_by_forfeit', at: T0 + 3000 });
+    expect(finishSummary(w)).toMatchObject({ wonByForfeit: true, arrived: false, gaveUp: false, realSec: 3 });
+    expect(winByForfeit(g, T0 + 9000)).toBe(g);
   });
 
   it('도착지 근처에 와도, 도착지 쪽을 바라봐야 끝난다', () => {

@@ -89,7 +89,8 @@ export default function MultiResult({ state, rows, isHost, onNextRound, busy }: 
   );
 }
 
-function BigRank({ rank, total, provisional }: { rank?: number; total: number; provisional: boolean }) {
+function BigRank({ rank, total, provisional, left }: { rank?: number; total: number; provisional: boolean; left?: boolean }) {
+  if (left) return <p className="mt-2 text-5xl font-bold text-white/50">나감</p>;
   if (!rank) return <p className="mt-2 text-5xl font-bold text-white/70">달리는 중</p>;
   return (
     <p className="mt-2 flex items-baseline gap-2">
@@ -103,7 +104,9 @@ function BigRank({ rank, total, provisional }: { rank?: number; total: number; p
 function StatusLine({ r }: { r: PlayerResult }) {
   return (
     <p className="mt-2 text-lg">
-      {r.arrived ? (
+      {r.wonByForfeit ? (
+        <>상대가 모두 나가거나 포기해서 이겼어요</>
+      ) : r.arrived ? (
         <>
           도착 · <b>{fmtSec(r.recordSec)}</b>
         </>
@@ -119,7 +122,7 @@ function StatusLine({ r }: { r: PlayerResult }) {
 /** 한 사람의 지표 */
 function Stats({ r }: { r: PlayerResult }) {
   const items: [string, string][] = [
-    ['기록', r.arrived ? fmtSec(r.recordSec) : '도착 못 함'],
+    ['기록', r.wonByForfeit ? '기권승' : r.arrived ? fmtSec(r.recordSec) : '도착 못 함'],
     ['실제 시간', fmtSec(r.realSec)],
     ['대중교통 벌점', `+${fmtSec(r.penaltySec)}`],
     ['대중교통', r.rides ? `${r.rides}번` : '안 탐'],
@@ -147,8 +150,10 @@ function PlayerCard({ row, total, label, provisional }: { row: RankRow; total: n
       <p className="text-sm text-white/60">
         {label} · <span className="text-white">{row.name}</span>
       </p>
-      <BigRank rank={row.rank} total={total} provisional={provisional} />
-      {row.result ? (
+      <BigRank rank={row.rank} total={total} provisional={provisional} left={row.state === 'left'} />
+      {row.state === 'left' ? (
+        <p className="mt-4 text-white/60">판 도중에 방을 나갔어요.</p>
+      ) : row.result ? (
         <>
           <StatusLine r={row.result} />
           <Stats r={row.result} />
@@ -183,7 +188,7 @@ function Others({ rows, all }: { rows: RankRow[]; all: RankRow[] }) {
           </div>
         ))}
       </dl>
-      {done.length < rows.length && <p className="mt-2 text-xs text-white/50">아직 달리는 사람은 평균에 넣지 않았어요.</p>}
+      {done.length < rows.length && <p className="mt-2 text-xs text-white/50">아직 달리는 사람과 나간 사람은 평균에 넣지 않았어요.</p>}
 
       <p className="mt-6 text-sm text-white/60">전체 등수</p>
       <ol className="mt-2 space-y-1.5 text-sm">
@@ -195,7 +200,7 @@ function Others({ rows, all }: { rows: RankRow[]; all: RankRow[] }) {
               {r.me ? ' (나)' : ''}
             </span>
             <span className="tabular-nums text-white/70">
-              {!r.result ? '달리는 중…' : r.result.arrived ? fmtSec(r.result.recordSec) : `도착 못 함 · ${fmtM(r.result.remainingM)}`}
+              {r.state === 'left' ? '나감' : !r.result ? '달리는 중…' : r.result.wonByForfeit ? '기권승' : r.result.arrived ? fmtSec(r.result.recordSec) : `도착 못 함 · ${fmtM(r.result.remainingM)}`}
             </span>
           </li>
         ))}

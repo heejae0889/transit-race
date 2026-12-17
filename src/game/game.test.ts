@@ -110,6 +110,13 @@ describe('rules', () => {
       { playerId: 'tie-rich', arrived: true, recordSec: 150, remainingM: 0, money: 5000 },
     ]);
     expect(ranked.map((p) => p.playerId)).toEqual(['tie-rich', 'fast', 'slow', 'dnf-near', 'dnf-far']);
+    // 상대가 모두 나가거나 포기해서 이긴 사람은 맨 앞
+    expect(
+      rankPlayers([
+        { playerId: 'arrived', arrived: true, recordSec: 100, remainingM: 0, money: 0 },
+        { playerId: 'forfeit', arrived: false, recordSec: 200, remainingM: 900, money: 0, wonByForfeit: true },
+      ]).map((p) => p.playerId),
+    ).toEqual(['forfeit', 'arrived']);
     expect(canStillWin(120, 150)).toBe(true);
     expect(canStillWin(151, 150)).toBe(false);
     expect(canStillWin(500, null)).toBe(true);

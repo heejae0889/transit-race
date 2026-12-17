@@ -28,30 +28,47 @@ export default function RoomGame({ code }: { code: string }) {
   // 판이 시작된 뒤에 들어온 사람은 다음 판부터 같이 한다
   const playing = round !== null && meta.joinedAt <= round.startAt;
 
-  /** 이번 판 순위: 도착(기록순) → 도착 못 함(남은 거리순) → 달리는 중 */
-  const rows: RankRow[] = useMemo(() => {
-    if (!round) return [];
-    const inRound = snap.players.filter((p) => p.round?.no === round.no && p.joinedAt <= round.startAt);
-    const done = inRound.filter((p) => p.result?.roundNo === round.no);
+  /**
+   * 이번 판 순위: 기권승 → 도착(기록순) → 도착 못 함(남은 거리순) → 달리는 중 → 나감
+   * 같이 출발한 사람은 지금 방에 없어도(판 도중에 나갔어도) 마지막으로 본 상태로 센다
+   */
+  const { rows, autoWin } = useMemo(() => {
+    if (!round) return { rows: [] as RankRow[], autoWin: false };
+    const present = new Set(snap.players.map((p) => p.id));
+    const inRound = Object.values(room.everSeen)
+      .filter((p) => p.round?.no === round.no && p.joinedAt <= round.startAt)
+      .sort((a, b) => a.joinedAt - b.joinedAt);
+    const resultOf = (p: (typeof inRound)[number]) => (p.result?.roundNo === round.no ? p.result : null);
+    const done = inRound.filter((p) => resultOf(p));
     const ranked = rankPlayers(
-      done.map((p) => ({ playerId: p.id, arrived: p.result!.arrived, recordSec: p.result!.recordSec, remainingM: p.result!.remainingM, money: p.result!.money })),
+      done.map((p) => {
+        const r = resultOf(p)!;
+        return { playerId: p.id, arrived: r.arrived, recordSec: r.recordSec, remainingM: r.remainingM, money: r.money, wonByForfeit: r.wonByForfeit };
+      }),
     );
     const byId = new Map(inRound.map((p) => [p.id, p]));
-    return [
+    const unfinished = inRound.filter((p) => !resultOf(p));
+    const rows: RankRow[] = [
       ...ranked.map((f, i) => {
         const p = byId.get(f.playerId)!;
         return {
           id: p.id,
           name: p.name,
           me: p.id === myId,
-          state: f.arrived ? ('arrived' as const) : ('dnf' as const),
+          state: f.arrived || f.wonByForfeit ? ('arrived' as const) : ('dnf' as const),
           rank: i + 1,
-          result: p.result!,
+          result: resultOf(p)!,
         };
       }),
-      ...inRound.filter((p) => p.result?.roundNo !== round.no).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'running' as const })),
+      ...unfinished.filter((p) => present.has(p.id)).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'running' as const })),
+      ...unfinished.filter((p) => !present.has(p.id)).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'left' as const })),
     ];
-  }, [snap.players, round, myId]);
+    // 나는 아직 달리는데, 같이 출발한 다른 사람이 모두 나갔거나 포기했으면 내가 이긴다
+    const others = rows.filter((r) => !r.me);
+    const meRunning = rows.some((r) => r.me && r.state === 'running');
+    const autoWin = meRunning && others.length > 0 && others.every((r) => r.state === 'left' || r.result?.gaveUp);
+    return { rows, autoWin };
+  }, [room.everSeen, snap.players, round, myId]);
 
   const start = useCallback(async () => {
     setBusy(true);
@@ -90,6 +107,7 @@ export default function RoomGame({ code }: { code: string }) {
           onFinish,
           onNextRound: start,
           nextRoundBusy: busy,
+          autoWin: autoWin && now >= round.startAt,
         }}
       />
       {countdown > 0 && <Countdown n={countdown} seed={round.seed} players={rows.length} />}
@@ -191,7 +209,7 @@ function Lobby({
             <ul className="mt-2 space-y-1 text-white/60">
               {rows.map((r) => (
                 <li key={r.id}>
-                  {r.name} · {r.state === 'running' ? '달리는 중' : r.state === 'arrived' ? `${r.result?.recordSec.toFixed(1)}초 도착` : '도착 못 함'}
+                  {r.name} · {r.state === 'running' ? '달리는 중' : r.state === 'left' ? '나감' : r.state === 'arrived' ? `${r.result?.recordSec.toFixed(1)}초 도착` : '도착 못 함'}
                 </li>
               ))}
             </ul>
