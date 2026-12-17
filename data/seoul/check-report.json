@@ -1,14 +1,27 @@
 {
- "checkedAt": "2026-12-17T16:52:05.450Z",
+ "checkedAt": "2026-12-17T17:10:26.568Z",
  "file": "data/seoul/gangnam.json",
  "issues": {
-  "출구 번호 빠짐": [
+  "역에서 너무 먼 출구 (>350m)": [
    {
-    "station": "신사",
-    "missing": [
-     "1",
-     "2"
-    ]
+    "station": "청담",
+    "exitNo": "13",
+    "distM": 454
+   },
+   {
+    "station": "청담",
+    "exitNo": "2",
+    "distM": 466
+   },
+   {
+    "station": "청담",
+    "exitNo": "1",
+    "distM": 527
+   },
+   {
+    "station": "청담",
+    "exitNo": "14",
+    "distM": 509
    }
   ],
   "출구는 있는데 역이 없음": [
@@ -16,12 +29,20 @@
     "station": "삼성(무역센터)"
    }
   ],
+  "출구 번호 빠짐": [
+   {
+    "station": "종합운동장",
+    "missing": [
+     "1"
+    ]
+   }
+  ],
   "출구 정보가 없는 역": [
    {
     "station": "삼성"
    },
    {
-    "station": "학여울"
+    "station": "서울남부터미널"
    }
   ],
   "참고: 예약 노선 (게임에서 제외)": [

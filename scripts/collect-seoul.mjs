@@ -245,7 +245,7 @@ async function overpass(cacheName, q) {
 
 // ---------- 4. 지하철역·출구 (OpenStreetMap) ----------
 async function collectSubwayOsm() {
-  const pad = 0.004; // 경계 밖 출구도 조금 포함
+  const pad = 0.009; // 게임 범위(지역+600m)보다 넉넉하게: 경계의 역이 빠지면 노선이 끊긴다
   const bbox = [REGION.minLat - pad, REGION.minLng - pad, REGION.maxLat + pad, REGION.maxLng + pad].join(',');
   const q = `[out:json][timeout:40];(node["railway"="subway_entrance"](${bbox});node["railway"="station"](${bbox});node["public_transport"="station"](${bbox}););out body;`;
   const body = await overpass('osmSubway', q);

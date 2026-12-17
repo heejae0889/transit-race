@@ -268,5 +268,14 @@ const kb = Math.round(JSON.stringify(out).length / 1024);
 console.log(`✓ ${OUT} (${kb}KB)`);
 console.log(`  버스: 정류장 ${stops.size}, 노선 구간 ${routes.length} (제외: 공항·심야 ${skipped.type}, 예약·출퇴근 ${skipped.name})`);
 console.log(`  지하철: 역 ${stationStops.length}, 출구 ${exitStops.length}, 노선 ${subwayRoutes.length} — ${subwaySource}`);
+// 노선도 출구도 없는 역(건설 중인 노선 등)은 뺀다
+for (let i = out.stops.length - 1; i >= 0; i--) {
+  const st = out.stops[i];
+  if (st.kind === 'subway_station' && !st.lines.length && !exitStops.some((e) => e.parentId === st.id)) {
+    out.stops.splice(i, 1);
+    console.log(`  뺀 역 (노선·출구 없음): ${st.name}`);
+  }
+}
+writeFileSync(OUT, JSON.stringify(out));
 const noExit = stationStops.filter((s) => !exitStops.some((e) => e.parentId === s.id)).map((s) => s.name);
 if (noExit.length) console.log(`  출구 없는 역: ${noExit.join(', ')}`);
