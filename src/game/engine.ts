@@ -22,7 +22,7 @@ export type Ride = {
 export type Phase =
   | { kind: 'walking' }
   | { kind: 'riding'; ride: Ride }
-  | { kind: 'exit_select'; stationId: string }
+  | { kind: 'exit_select'; stationId: string; fromRouteId?: string }
   | { kind: 'arrived'; at: number }
   | { kind: 'timeout'; at: number };
 
@@ -69,8 +69,29 @@ export function elapsedSeconds(state: GameState, now: number): number {
 
 // ---------- 노선 탐색 ----------
 
-const stopById = (data: TransitData, id: string) => data.stops.find((s) => s.id === id);
-const routeById = (data: TransitData, id: string) => data.routes.find((r) => r.id === id);
+// 정류장·노선이 수백 개라 ID로 바로 찾을 수 있게 색인을 만들어 둔다 (데이터 객체마다 한 번)
+type Index = { stops: Map<string, DataStop>; routes: Map<string, DataRoute>; routesByStop: Map<string, DataRoute[]> };
+const indexes = new WeakMap<TransitData, Index>();
+function indexOf(data: TransitData): Index {
+  let ix = indexes.get(data);
+  if (!ix) {
+    const routesByStop = new Map<string, DataRoute[]>();
+    for (const r of data.routes)
+      for (const id of new Set(r.stopIds)) {
+        if (!routesByStop.has(id)) routesByStop.set(id, []);
+        routesByStop.get(id)!.push(r);
+      }
+    ix = {
+      stops: new Map(data.stops.map((s) => [s.id, s])),
+      routes: new Map(data.routes.map((r) => [r.id, r])),
+      routesByStop,
+    };
+    indexes.set(data, ix);
+  }
+  return ix;
+}
+const stopById = (data: TransitData, id: string) => indexOf(data).stops.get(id);
+const routeById = (data: TransitData, id: string) => indexOf(data).routes.get(id);
 
 /** 진행 방향 기준 정류장 ID 목록 */
 export function orderedStops(route: DataRoute, direction: 0 | 1): string[] {
@@ -88,7 +109,7 @@ export type BoardingOption = {
   route: DataRoute;
   direction: 0 | 1;
   fromIndex: number;
-  towards: string; // 종점 이름
+  towards: string; // 방면 (종점 또는 노선이 알려준 방면 이름)
   destinations: { index: number; stop: DataStop; rideMin: number }[];
 };
 
@@ -97,30 +118,48 @@ export function boardingOptions(position: LatLng, data: TransitData): BoardingOp
   const near = data.stops.filter(
     (s) => s.kind !== 'subway_station' && distanceMeters(position, s.position) <= BOARDING_RADIUS_M,
   );
+  // 같은 역의 출구 여러 개가 가까이 있어도 노선은 한 번만 보여 준다
+  const seenStations = new Set<string>();
   const options: BoardingOption[] = [];
   for (const entry of near) {
     // 지하철 출구 → 그 역에서 타는 노선
     const boardStopId = entry.kind === 'subway_entrance' ? entry.parentId! : entry.id;
-    for (const route of data.routes) {
-      for (const direction of [0, 1] as const) {
-        const ids = orderedStops(route, direction);
-        const fromIndex = ids.indexOf(boardStopId);
-        if (fromIndex < 0 || fromIndex === ids.length - 1) continue;
-        const seg = segmentArrays(route, direction);
-        let acc = 0;
-        const destinations = ids.slice(fromIndex + 1).map((id, k) => {
-          acc += seg.min[fromIndex + k];
-          return { index: fromIndex + k + 1, stop: stopById(data, id)!, rideMin: acc };
-        });
-        options.push({
-          stop: entry,
-          route,
-          direction,
-          fromIndex,
-          towards: stopById(data, ids[ids.length - 1])!.name,
-          destinations,
-        });
-      }
+    if (seenStations.has(boardStopId)) continue;
+    seenStations.add(boardStopId);
+    options.push(...optionsAt(entry, boardStopId, data));
+  }
+  return options;
+}
+
+/** 역 안에서 갈아탈 수 있는 노선 (내린 노선 제외) */
+export function transferOptions(stationId: string, data: TransitData, exceptRouteId?: string): BoardingOption[] {
+  const st = stopById(data, stationId);
+  if (!st) return [];
+  return optionsAt(st, stationId, data).filter((o) => o.route.id !== exceptRouteId);
+}
+
+function optionsAt(entry: DataStop, boardStopId: string, data: TransitData): BoardingOption[] {
+  const options: BoardingOption[] = [];
+  for (const route of indexOf(data).routesByStop.get(boardStopId) ?? []) {
+    for (const direction of route.oneWay ? ([0] as const) : ([0, 1] as const)) {
+      const ids = orderedStops(route, direction);
+      const fromIndex = ids.indexOf(boardStopId);
+      if (fromIndex < 0 || fromIndex === ids.length - 1) continue;
+      const seg = segmentArrays(route, direction);
+      let acc = 0;
+      const destinations = ids.slice(fromIndex + 1).map((id, k) => {
+        acc += seg.min[fromIndex + k];
+        return { index: fromIndex + k + 1, stop: stopById(data, id)!, rideMin: Math.round(acc * 10) / 10 };
+      });
+      const named = direction === 0 ? route.towards?.[fromIndex] : undefined;
+      options.push({
+        stop: entry,
+        route,
+        direction,
+        fromIndex,
+        towards: named || stopById(data, ids[ids.length - 1])!.name,
+        destinations,
+      });
     }
   }
   return options;
@@ -173,12 +212,13 @@ export function board(
   choice: { routeId: string; direction: 0 | 1; fromIndex: number; toIndex: number },
   now: number,
 ): BoardResult {
-  if (state.phase.kind !== 'walking') return { ok: false, reason: '지금은 탈 수 없어요' };
+  if (state.phase.kind !== 'walking' && state.phase.kind !== 'exit_select')
+    return { ok: false, reason: '지금은 탈 수 없어요' };
   const route = routeById(data, choice.routeId);
   if (!route) return { ok: false, reason: '노선을 찾을 수 없어요' };
   const seg = segmentArrays(route, choice.direction);
-  const rideMin = seg.min.slice(choice.fromIndex, choice.toIndex).reduce((a, b) => a + b, 0);
-  const rideKm = seg.km.slice(choice.fromIndex, choice.toIndex).reduce((a, b) => a + b, 0);
+  const rideMin = Math.round(seg.min.slice(choice.fromIndex, choice.toIndex).reduce((a, b) => a + b, 0) * 10) / 10;
+  const rideKm = Math.round(seg.km.slice(choice.fromIndex, choice.toIndex).reduce((a, b) => a + b, 0) * 10) / 10;
 
   // 대기 시간: 기록 데이터를 붙이기 전까지는 배차 간격의 절반으로 계산
   const waitMin = route.headwayMin / 2;
@@ -252,7 +292,7 @@ export function tick(state: GameState, data: TransitData, now: number): GameStat
     log: [...state.log, { at: now, text: `${dest.name} 도착` }],
   };
   if (dest.kind === 'subway_station') {
-    return { ...base, position: dest.position, phase: { kind: 'exit_select', stationId: dest.id } };
+    return { ...base, position: dest.position, phase: { kind: 'exit_select', stationId: dest.id, fromRouteId: route.id } };
   }
   return checkArrival({ ...base, position: dest.position, phase: { kind: 'walking' } }, now);
 }

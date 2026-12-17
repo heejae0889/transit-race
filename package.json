@@ -12,7 +12,8 @@
     "predev": "node scripts/copy-maplibre-worker.mjs",
     "prebuild": "node scripts/copy-maplibre-worker.mjs",
     "data:collect": "node scripts/collect-seoul.mjs",
-    "data:check": "node scripts/check-data.mjs"
+    "data:check": "node scripts/check-data.mjs",
+    "data:build": "node scripts/build-game-data.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

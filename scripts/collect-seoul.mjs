@@ -206,11 +206,8 @@ async function collectRouteStops(routes) {
   return out;
 }
 
-// ---------- 4. 지하철역·출구 (OpenStreetMap) ----------
-async function collectSubwayOsm() {
-  const pad = 0.004; // 경계 밖 출구도 조금 포함
-  const bbox = [REGION.minLat - pad, REGION.minLng - pad, REGION.maxLat + pad, REGION.maxLng + pad].join(',');
-  const q = `[out:json][timeout:40];(node["railway"="subway_entrance"](${bbox});node["railway"="station"](${bbox});node["public_transport"="station"](${bbox}););out body;`;
+/** Overpass 요청: 서버 4곳을 돌며 최대 3번 재시도. 실패하면 null */
+async function overpass(cacheName, q) {
   const servers = [
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
@@ -221,7 +218,7 @@ async function collectSubwayOsm() {
   outer: for (let attempt = 1; attempt <= 3; attempt++) {
     for (const url of servers) {
       try {
-        body = await cachedFetch('osmSubway', url, {
+        body = await cachedFetch(cacheName, url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -243,6 +240,15 @@ async function collectSubwayOsm() {
       await sleep(attempt * 15_000);
     }
   }
+  return body ?? null;
+}
+
+// ---------- 4. 지하철역·출구 (OpenStreetMap) ----------
+async function collectSubwayOsm() {
+  const pad = 0.004; // 경계 밖 출구도 조금 포함
+  const bbox = [REGION.minLat - pad, REGION.minLng - pad, REGION.maxLat + pad, REGION.maxLng + pad].join(',');
+  const q = `[out:json][timeout:40];(node["railway"="subway_entrance"](${bbox});node["railway"="station"](${bbox});node["public_transport"="station"](${bbox}););out body;`;
+  const body = await overpass('osmSubway', q);
   if (!body) return null;
 
   const els = body.elements ?? [];
@@ -279,6 +285,27 @@ async function collectSubwayOsm() {
     });
   console.log(`  역 ${stations.length}개, 출구 ${exits.length}개`);
   return { stations, exits };
+}
+
+// ---------- 5. 지하철 노선 순서 (OpenStreetMap 노선 관계) ----------
+async function collectSubwayLines() {
+  const bbox = [REGION.minLat, REGION.minLng, REGION.maxLat, REGION.maxLng].join(',');
+  const q = `[out:json][timeout:60];rel["route"~"^(subway|train|light_rail)$"](${bbox})->.r;.r out body;node(r.r);out body;`;
+  const body = await overpass('osmLines', q);
+  if (!body) return [];
+  const nodes = new Map(body.elements.filter((e) => e.type === 'node').map((e) => [e.id, e]));
+  const lines = [];
+  for (const rel of body.elements.filter((e) => e.type === 'relation')) {
+    const memberNodes = rel.members.filter((m) => m.type === 'node');
+    // 정차 지점(stop…) 순서를 쓰고, 없으면 역(station) 노드를 쓴다
+    let picked = memberNodes.filter((m) => /^stop/.test(m.role));
+    if (!picked.length) picked = memberNodes.filter((m) => nodes.get(m.ref)?.tags?.railway === 'station');
+    const stops = picked.map((m) => nodes.get(m.ref)?.tags?.name).filter(Boolean);
+    if (stops.length < 2) continue;
+    lines.push({ id: rel.id, route: rel.tags.route, ref: rel.tags.ref ?? null, name: rel.tags.name ?? null, colour: rel.tags.colour ?? null, stops });
+  }
+  console.log(`  노선 ${lines.length}개 (${[...new Set(lines.map((l) => l.ref ?? l.name))].join(', ')})`);
+  return lines;
 }
 
 /** 게임 코드에 들어 있는 OSM 역·출구 (네트워크 실패 시 대체) */
@@ -324,6 +351,10 @@ try {
     subwaySource += ' — 게임 내장본';
   }
 
+  console.log('5) 지하철 노선 순서 (OpenStreetMap)');
+  const subwayLines = await collectSubwayLines();
+  if (!subwayLines.length) console.log('  받지 못했어요. 게임에는 2호선만 들어가요. 나중에 다시 실행해 주세요.');
+
   const out = {
     region: REGION,
     generatedAt: new Date().toISOString(),
@@ -335,13 +366,14 @@ try {
     busRoutes,
     subwayStations: subway.stations,
     subwayExits: subway.exits,
+    subwayLines,
   };
   writeFileSync(join(OUT_DIR, 'gangnam.json'), JSON.stringify(out));
   console.log(
     `\n✓ 완료: data/seoul/gangnam.json\n  버스정류장 ${busStops.length} · 버스노선 ${busRoutes.length} · 지하철역 ${subway.stations.length} · 출구 ${subway.exits.length}`,
   );
   console.log(`  API 호출 ${calls}번, 저장해 둔 응답 재사용 ${cacheHits}번, ${((Date.now() - started) / 1000).toFixed(0)}초`);
-  console.log('\n다음: node scripts/check-data.mjs 로 검사해 보세요.');
+  console.log('\n다음: npm run data:check 로 검사하고, npm run data:build 로 게임 데이터를 만들어요.');
 } catch (e) {
   console.error(`\n✗ 실패: ${e.message}`);
   console.error(`  (지금까지 API 호출 ${calls}번. 받은 응답은 저장돼 있어서 다시 실행하면 이어서 진행돼요)`);

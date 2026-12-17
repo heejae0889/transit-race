@@ -16,13 +16,15 @@ import {
   setHeading,
   setPosition,
   tick,
+  transferOptions,
   walkToward,
   type BoardingOption,
   type GameState,
   type Ride,
 } from '@/game/engine';
 import { distanceMeters, type LatLng } from '@/game/geo';
-import { SAMPLE_DATA, SAMPLE_PROBLEM } from '@/game/sampleData';
+import { SAMPLE_PROBLEM, type DataStop } from '@/game/sampleData';
+import { GANGNAM_DATA } from '@/game/data/gangnam';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
 import BigMap from './BigMap';
@@ -35,28 +37,39 @@ import { KAKAO_JS_KEY } from './kakao';
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
 const MiniMap = dynamic(() => import('./MiniMap'), { ssr: false });
 
-const data = SAMPLE_DATA;
-const problem = SAMPLE_PROBLEM;
+const data = GANGNAM_DATA;
+/** 개발 모드에서만: /play?at=위도,경도 로 시작 위치를 바꿔 테스트한다 */
+function devStart(): LatLng | null {
+  if (process.env.NODE_ENV === 'production' || typeof window === 'undefined') return null;
+  const m = new URLSearchParams(window.location.search).get('at')?.split(',').map(Number);
+  return m && m.length === 2 && m.every(Number.isFinite) ? { lat: m[0], lng: m[1] } : null;
+}
+const problem = { ...SAMPLE_PROBLEM, start: devStart() ?? SAMPLE_PROBLEM.start };
 
-// 정류장·역·출구 마커는 판 내내 바뀌지 않으므로 한 번만 만든다
-const stationMarkers = (exitKind: 'exit' | 'exitDot'): MapMarker[] =>
-  data.stops.map((s) => {
-    if (s.kind === 'subway_entrance')
-      return { id: s.id, position: s.position, kind: exitKind, badge: exitKind === 'exit' ? s.exitNo : undefined, label: s.name };
-    if (s.kind === 'bus_stop') return { id: s.id, position: s.position, kind: 'bus', label: `${s.name} (샘플 노선)` };
-    return { id: s.id, position: s.position, kind: 'subway', label: `${s.name}역 (2호선)` };
-  });
-/** 미니맵: 출구는 작은 점 */
-const STOP_MARKERS = stationMarkers('exitDot');
-/** 큰 지도: 출구마다 번호 표시 */
-const BIG_STOP_MARKERS = stationMarkers('exit');
+// 정류장·역·출구 마커. 정류장이 수백 개라 내 주변 것만 지도에 올린다.
+function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
+  if (s.kind === 'subway_entrance')
+    return { id: s.id, position: s.position, kind: exitKind, badge: exitKind === 'exit' ? s.exitNo : undefined, label: s.name };
+  if (s.kind === 'bus_stop')
+    return { id: s.id, position: s.position, kind: 'bus', label: s.arsId ? `${s.name} (${s.arsId})` : s.name };
+  return { id: s.id, position: s.position, kind: 'subway', label: s.lines?.length ? `${s.name}역 (${s.lines.join('·')})` : `${s.name}역` };
+}
+const RADAR_MARKERS_ALL = data.stops.map((s) => stopMarker(s, 'exitDot'));
+const BIG_MARKERS_ALL = data.stops.map((s) => stopMarker(s, 'exit'));
+/** 위치를 약 50m 단위로 묶어, 조금 움직일 때마다 마커를 다시 고르지 않게 한다 */
+const cellOf = (p: LatLng) => `${Math.round(p.lat * 2000)}:${Math.round(p.lng * 2000)}`;
+function nearbyMarkers(all: MapMarker[], center: LatLng, radiusM: number, keep?: (m: MapMarker) => boolean) {
+  return all.filter((m) => keep?.(m) || distanceMeters(center, m.position) <= radiusM);
+}
+/** 탑승 화면: 역만 */
+const STATION_MARKERS = RADAR_MARKERS_ALL.filter((m) => m.kind === 'subway');
 const DEST_MARKER: MapMarker = {
   id: 'dest',
   position: problem.destination,
   kind: 'destination',
   label: `도착지 · ${problem.destinationName}`,
 };
-const STATIC_MARKERS: MapMarker[] = [...STOP_MARKERS, DEST_MARKER];
+const STATIC_MARKERS: MapMarker[] = [...STATION_MARKERS, DEST_MARKER];
 const START_DISTANCE = distanceMeters(problem.start, problem.destination);
 
 /** 일정 간격으로 현재 시각을 돌려준다. 이 훅을 쓰는 작은 컴포넌트만 다시 그려진다. */
@@ -141,9 +154,14 @@ export default function GameClient() {
   const heading = state?.heading ?? 0;
   // 미니맵: GTA식 흰 화살표 / 큰 지도: 지도 앱식 부채꼴
   // 미니맵: 역·정류장은 지도 마커로, 도착지·핑은 범위 밖이면 테두리에 붙는 표시로 그린다
+  const cell = cellOf(position);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 50m 칸이 바뀔 때만 다시 고른다
+  const radarStops = useMemo(() => nearbyMarkers(RADAR_MARKERS_ALL, position, 500), [cell]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bigStops = useMemo(() => nearbyMarkers(BIG_MARKERS_ALL, position, 1500, (m) => m.kind !== 'bus'), [cell]);
   const radarMarkers: MapMarker[] = useMemo(
-    () => [...STOP_MARKERS, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
-    [position, heading],
+    () => [...radarStops, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
+    [radarStops, position, heading],
   );
   const radarTargets = useMemo(
     () => [
@@ -156,7 +174,7 @@ export default function GameClient() {
   const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
   const bigMapMarkers: MapMarker[] = useMemo(
     () => [
-      ...BIG_STOP_MARKERS,
+      ...bigStops,
       { ...DEST_MARKER, label: `${DEST_MARKER.label} · ${fmtDist(distanceMeters(position, problem.destination))}` },
       ...(pins ?? []).map((p, i) => ({
         id: `pin-${i}`,
@@ -166,7 +184,7 @@ export default function GameClient() {
       })),
       { id: 'me', position, kind: 'me', heading, variant: 'cone', label: '내 위치' },
     ],
-    [pins, position, heading],
+    [bigStops, pins, position, heading],
   );
 
   // 나침반·로드뷰에 띄울 표시 (핑이 바뀔 때만 새로 만든다)
@@ -262,6 +280,7 @@ export default function GameClient() {
       {/* 출구 선택 */}
       {state.phase.kind === 'exit_select' && (
         <Modal title="어느 출구로 나갈까요?">
+          <TransferList stationId={state.phase.stationId} fromRouteId={state.phase.fromRouteId} onBoard={onBoard} />
           <div className="grid grid-cols-4 gap-2">
             {exitsOf(data, state.phase.stationId).map((x) => (
               <button
@@ -315,7 +334,8 @@ const RideView = memo(function RideView({
   const line = useMemo(() => {
     const route = data.routes.find((r) => r.id === ride.routeId)!;
     const ids = orderedStops(route, ride.direction).slice(ride.fromIndex, ride.toIndex + 1);
-    return { points: ids.map((id) => data.stops.find((s) => s.id === id)!.position), color: route.color };
+    const byId = new globalThis.Map(data.stops.map((s) => [s.id, s.position]));
+    return { points: ids.map((id) => byId.get(id)!), color: route.color };
   }, [ride]);
   const markers = useMemo<MapMarker[]>(
     () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position: pos, kind: 'me' }],
@@ -331,6 +351,25 @@ const RideView = memo(function RideView({
           실제로는 대기 {ride.waitMin}분 + 이동 {ride.rideMin}분 · 1분 = {ratio.toFixed(2)}초
         </p>
       </div>
+    </div>
+  );
+});
+
+/** 역에서 내렸을 때: 밖으로 나가지 않고 갈아탈 수 있는 노선 */
+const TransferList = memo(function TransferList({
+  stationId,
+  fromRouteId,
+  onBoard,
+}: {
+  stationId: string;
+  fromRouteId?: string;
+  onBoard: (o: BoardingOption, toIndex: number) => void;
+}) {
+  const opts = useMemo(() => transferOptions(stationId, data, fromRouteId), [stationId, fromRouteId]);
+  if (!opts.length) return null;
+  return (
+    <div className="mb-4">
+      <BoardingPanel options={opts} onBoard={onBoard} title="갈아탈 수 있어요" embedded />
     </div>
   );
 });

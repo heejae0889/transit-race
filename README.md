@@ -51,3 +51,16 @@ Supabase 대시보드 > SQL Editor에 `supabase/migrations/0001_init.sql` 내용
 
 - 지하철역·출구 좌표 (`src/game/data/osmSubway.ts`): © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
 - 미니맵 지도: © OpenStreetMap contributors
+
+## 데이터 수집 (강남)
+
+```
+npm run data:collect   # 공공데이터포털(서울 버스) + OpenStreetMap(지하철역·출구·노선 순서) → data/seoul/gangnam.json
+npm run data:check     # 이상한 데이터 검사 → data/seoul/check-report.json
+npm run data:build     # 게임 데이터로 변환 → src/game/data/gangnam.generated.json
+```
+
+- 받은 원본 응답은 `data/raw/`에 저장돼서(올라가지 않음) 다시 실행하면 이어서 진행한다.
+- 미정차 지점, 예약·공항·심야·출퇴근 전용 버스는 게임에서 뺀다.
+- 정류장 사이 소요 시간은 API에 없어서 거리로 추정한 값이다 (기록 데이터로 교체 예정).
+- 개발 모드에서 `/play?at=위도,경도`로 시작 위치를 바꿔 테스트할 수 있다.

@@ -1,7 +1,7 @@
 // 요금 계산 (서울 기준, 일반 요금). 출처는 docs/fares.md 참고.
 // 전국 확장 시 지역별 요금표(FareTable)를 추가해서 바꿔 끼운다.
 
-export type TransitMode = 'subway' | 'city_bus' | 'village_bus';
+export type TransitMode = 'subway' | 'city_bus' | 'village_bus' | 'express_bus' | 'wide_bus';
 
 export type FareTable = {
   base: Record<TransitMode, number>;
@@ -19,7 +19,8 @@ export type FareTable = {
 };
 
 export const SEOUL_FARES: FareTable = {
-  base: { subway: 1550, city_bus: 1500, village_bus: 1200 },
+  // express_bus: 경기 직행좌석(추정), wide_bus: 서울 광역버스 (M버스는 더 비쌀 수 있음, docs/fares.md)
+  base: { subway: 1550, city_bus: 1500, village_bus: 1200, express_bus: 2800, wide_bus: 3000 },
   baseDistanceKm: 10,
   extraEveryKm: 5,
   extraFare: 100,

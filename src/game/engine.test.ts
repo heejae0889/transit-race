@@ -9,81 +9,155 @@ import {
   ridePosition,
   tick,
   setPosition,
+  transferOptions,
   turn,
 } from './engine';
 import { distanceMeters, offsetPoint } from './geo';
-import { SAMPLE_DATA, SAMPLE_PROBLEM } from './sampleData';
+import { GANGNAM_DATA } from './data/gangnam';
+import { SAMPLE_PROBLEM, type DataStop, type TransitData } from './sampleData';
 
 const T0 = 1_000_000;
 
-describe('engine: 샘플 문제 한 판', () => {
-  it('출발 위치에서는 탈 것이 없고, 걸어가면 강남역 출구에서 2호선을 탈 수 있다', () => {
-    let s = createGame(SAMPLE_PROBLEM, T0);
-    expect(boardingOptions(s.position, SAMPLE_DATA)).toHaveLength(0);
+// 엔진 규칙은 실제 데이터가 바뀌어도 깨지지 않도록 작은 고정 데이터로 시험한다
+const P = (lat: number, lng: number) => ({ lat, lng });
+const stop = (id: string, kind: DataStop['kind'], name: string, lat: number, lng: number, extra: Partial<DataStop> = {}): DataStop => ({
+  id,
+  kind,
+  name,
+  position: P(lat, lng),
+  ...extra,
+});
+const FIXTURE: TransitData = {
+  stops: [
+    stop('s-A', 'subway_station', 'A', 37.5, 127.0),
+    stop('s-B', 'subway_station', 'B', 37.5, 127.01),
+    stop('s-C', 'subway_station', 'C', 37.5, 127.02),
+    stop('s-A-x1', 'subway_entrance', 'A역 1번 출구', 37.5005, 127.0, { parentId: 's-A', exitNo: '1' }),
+    stop('s-B-x1', 'subway_entrance', 'B역 1번 출구', 37.5005, 127.01, { parentId: 's-B', exitNo: '1' }),
+    stop('s-B-x2', 'subway_entrance', 'B역 2번 출구', 37.4995, 127.01, { parentId: 's-B', exitNo: '2' }),
+    stop('b-1', 'bus_stop', '정류장1', 37.501, 127.0),
+    stop('b-2', 'bus_stop', '정류장2', 37.501, 127.01),
+    stop('b-3', 'bus_stop', '정류장3', 37.501, 127.02),
+  ],
+  routes: [
+    { id: 'L1', mode: 'subway', name: '1호선', color: '#000', stopIds: ['s-A', 's-B', 's-C'], segmentMin: [2, 3], segmentKm: [0.9, 0.9], headwayMin: 4 },
+    { id: 'L2', mode: 'subway', name: '2호선', color: '#000', stopIds: ['s-B', 's-C'], segmentMin: [2], segmentKm: [0.9], headwayMin: 4 },
+    {
+      id: 'BUS',
+      mode: 'city_bus',
+      name: '100',
+      color: '#000',
+      stopIds: ['b-1', 'b-2', 'b-3'],
+      towards: ['C마을', 'C마을', 'C마을'],
+      segmentMin: [3, 3],
+      segmentKm: [0.9, 0.9],
+      headwayMin: 10,
+      oneWay: true,
+    },
+  ],
+};
+const PROBLEM = { ...SAMPLE_PROBLEM, start: P(37.4995, 127.0), destination: P(37.4995, 127.0101), longestRideMin: 8 };
 
-    // 강남역 11번 출구 바로 옆(8m)까지 걸어온 상황
-    const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x11')!;
-    const now = T0 + 30_000;
-    expect(boardingOptions(offsetPoint(exit.position, 90, 20), SAMPLE_DATA)).toHaveLength(0); // 20m 떨어지면 안 뜸
-    s = setPosition(s, offsetPoint(exit.position, 90, 8), now);
-    const opts = boardingOptions(s.position, SAMPLE_DATA);
-    const line2East = opts.find((o) => o.route.id === 'subway-2' && o.towards === '삼성');
-    expect(line2East).toBeDefined();
-    expect(line2East!.destinations.map((d) => d.stop.name)).toEqual(['역삼', '선릉', '삼성']);
+describe('engine', () => {
+  it('출구 옆에서만 지하철을 탈 수 있고, 양방향 노선은 두 방향 다 뜬다', () => {
+    const exitA = FIXTURE.stops.find((x) => x.id === 's-A-x1')!;
+    expect(boardingOptions(offsetPoint(exitA.position, 90, 20), FIXTURE)).toHaveLength(0); // 20m면 안 뜸
+    const opts = boardingOptions(offsetPoint(exitA.position, 90, 8), FIXTURE);
+    expect(opts.map((o) => `${o.route.id}:${o.towards}`)).toEqual(['L1:C']); // A는 종점이라 한 방향만
 
-    // 선릉까지 탑승 (2구간 = 4분, 대기 1.5분)
-    const seolleung = line2East!.destinations.find((d) => d.stop.name === '선릉')!;
-    const r = board(
-      s,
-      SAMPLE_DATA,
-      { routeId: 'subway-2', direction: line2East!.direction, fromIndex: line2East!.fromIndex, toIndex: seolleung.index },
-      now,
-    );
+    const exitB = FIXTURE.stops.find((x) => x.id === 's-B-x1')!;
+    const atB = boardingOptions(exitB.position, FIXTURE).map((o) => `${o.route.id}:${o.towards}`);
+    expect(atB.sort()).toEqual(['L1:A', 'L1:C', 'L2:C']);
+  });
+
+  it('한 방향 버스는 정해진 순서로만, 방면 이름이 붙는다', () => {
+    const b2 = FIXTURE.stops.find((x) => x.id === 'b-2')!;
+    const opts = boardingOptions(b2.position, FIXTURE);
+    expect(opts).toHaveLength(1);
+    expect(opts[0].towards).toBe('C마을');
+    expect(opts[0].destinations.map((d) => d.stop.id)).toEqual(['b-3']);
+  });
+
+  it('탑승 → 하차 → 역 안에서 환승 → 출구 선택', () => {
+    let s = createGame(PROBLEM, T0);
+    const exitA = FIXTURE.stops.find((x) => x.id === 's-A-x1')!;
+    s = setPosition(s, exitA.position, T0);
+    const opt = boardingOptions(s.position, FIXTURE)[0];
+    const r = board(s, FIXTURE, { routeId: 'L1', direction: opt.direction, fromIndex: opt.fromIndex, toIndex: 1 }, T0);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     s = r.state;
     expect(s.money).toBe(10000 - 1550);
-    expect(s.phase.kind).toBe('riding');
+    if (s.phase.kind !== 'riding') throw new Error('탑승 중이어야 해요');
+    // 비율 1 (가장 긴 구간 8분 → 1분 = 1초): 대기 2초 + 이동 2초
+    expect(s.phase.ride.arriveAt - T0).toBeCloseTo(4000);
+    expect(ridePosition(FIXTURE, s.phase.ride, T0 + 3000).lng).toBeCloseTo(127.005, 3);
 
-    // 비율 1 (가장 긴 구간 8분 → 1분 = 1초): 대기 1.5초 + 이동 4초
-    if (s.phase.kind !== 'riding') return;
-    expect(s.phase.ride.arriveAt - now).toBeCloseTo(5500);
-    const mid = ridePosition(SAMPLE_DATA, s.phase.ride, now + 3500);
-    expect(mid.lng).toBeGreaterThan(127.03);
+    s = tick(s, FIXTURE, T0 + 4100);
+    expect(s.phase).toMatchObject({ kind: 'exit_select', stationId: 's-B', fromRouteId: 'L1' });
 
-    s = tick(s, SAMPLE_DATA, now + 5600);
-    expect(s.phase.kind).toBe('exit_select');
+    // 역 안 환승: 타고 온 노선은 빼고 보여 준다
+    const tr = transferOptions('s-B', FIXTURE, 'L1');
+    expect(tr.map((o) => o.route.id)).toEqual(['L2']);
 
-    // 선릉역 실제 출구 10개 중 도착지에 가장 가까운 출구로 나오기
-    const exits = exitsOf(SAMPLE_DATA, 's-seolleung');
-    expect(exits).toHaveLength(10);
-    const best = [...exits].sort(
-      (a, b) => distanceMeters(a.position, SAMPLE_PROBLEM.destination) - distanceMeters(b.position, SAMPLE_PROBLEM.destination),
-    )[0];
-    s = chooseExit(s, SAMPLE_DATA, best.id, now + 6000);
-    expect(s.phase.kind).toBe('walking');
-    expect(distanceMeters(s.position, SAMPLE_PROBLEM.destination)).toBeLessThan(150);
+    const exits = exitsOf(FIXTURE, 's-B');
+    expect(exits).toHaveLength(2);
+    s = chooseExit(s, FIXTURE, 's-B-x2', T0 + 5000);
+    expect(s.phase.kind).toBe('arrived'); // 2번 출구가 도착지 바로 옆
   });
 
   it('돈이 부족하면 탈 수 없고 카드 상태도 그대로다', () => {
-    let s = createGame({ ...SAMPLE_PROBLEM, budget: 1000 }, T0);
-    const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x11')!;
-    s = { ...s, position: exit.position };
-    const opt = boardingOptions(s.position, SAMPLE_DATA)[0];
-    const r = board(s, SAMPLE_DATA, { routeId: opt.route.id, direction: opt.direction, fromIndex: opt.fromIndex, toIndex: opt.fromIndex + 1 }, T0);
+    let s = createGame({ ...PROBLEM, budget: 1000 }, T0);
+    s = { ...s, position: FIXTURE.stops.find((x) => x.id === 's-A-x1')!.position };
+    const opt = boardingOptions(s.position, FIXTURE)[0];
+    const r = board(s, FIXTURE, { routeId: opt.route.id, direction: opt.direction, fromIndex: opt.fromIndex, toIndex: opt.fromIndex + 1 }, T0);
     expect(r.ok).toBe(false);
     expect(s.money).toBe(1000);
   });
 
   it('제한 시간이 지나면 종료', () => {
-    const s = createGame(SAMPLE_PROBLEM, T0);
-    expect(tick(s, SAMPLE_DATA, T0 + SAMPLE_PROBLEM.timeLimitSec * 1000).phase.kind).toBe('timeout');
+    const s = createGame(PROBLEM, T0);
+    expect(tick(s, FIXTURE, T0 + PROBLEM.timeLimitSec * 1000).phase.kind).toBe('timeout');
   });
 
   it('핑은 하나만: 새로 찍으면 이전 핑을 대신한다, 방향 전환은 0~360', () => {
-    let s = createGame(SAMPLE_PROBLEM, T0);
-    s = addPin(addPin(s, { lat: 1, lng: 1 }), { lat: 2, lng: 2 });
-    expect(s.pins).toEqual([{ lat: 2, lng: 2 }]);
+    let s = createGame(PROBLEM, T0);
+    s = addPin(addPin(s, P(1, 1)), P(2, 2));
+    expect(s.pins).toEqual([P(2, 2)]);
     expect(turn(s, -120).heading).toBe(330);
+  });
+});
+
+describe('실제 강남 데이터', () => {
+  const D = GANGNAM_DATA;
+  const ids = new Set(D.stops.map((s) => s.id));
+
+  it('노선의 모든 정류장이 데이터에 있고, 구간 수가 맞다', () => {
+    for (const r of D.routes) {
+      for (const id of r.stopIds) expect(ids.has(id), `${r.name}: ${id}`).toBe(true);
+      expect(r.segmentMin.length).toBe(r.stopIds.length - 1);
+      expect(r.segmentKm.length).toBe(r.stopIds.length - 1);
+      expect(r.headwayMin).toBeGreaterThan(0);
+      for (const m of r.segmentMin) expect(m).toBeGreaterThan(0);
+    }
+  });
+
+  it('강남역 출구에서 2호선을 타고 선릉까지 갈 수 있다', () => {
+    const exit = D.stops.find((s) => s.kind === 'subway_entrance' && s.parentId === 's-강남')!;
+    const opts = boardingOptions(exit.position, D);
+    const toSeolleung = opts.find((o) => o.route.name === '2호선' && o.destinations.some((d) => d.stop.name === '선릉'));
+    expect(toSeolleung).toBeDefined();
+    expect(exitsOf(D, 's-선릉').length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('강남대로 버스 정류장에서 버스를 탈 수 있다', () => {
+    const R = (D as unknown as { region: { minLat: number; maxLat: number; minLng: number; maxLng: number } }).region;
+    const inRegion = (p: { lat: number; lng: number }) => p.lat >= R.minLat && p.lat <= R.maxLat && p.lng >= R.minLng && p.lng <= R.maxLng;
+    // 게임 지역 안 정류장은 모두 탈 버스가 있어야 한다 (지역 밖 여유 구간 끝은 노선을 끊은 곳이라 예외)
+    const busStops = D.stops.filter((s) => s.kind === 'bus_stop' && inRegion(s.position));
+    expect(busStops.length).toBeGreaterThan(200);
+    const noBus = busStops.filter((s) => !boardingOptions(s.position, D).some((o) => o.route.mode !== 'subway'));
+    expect(noBus.map((s) => s.name)).toEqual([]);
+    expect(distanceMeters(SAMPLE_PROBLEM.start, SAMPLE_PROBLEM.destination)).toBeGreaterThan(1000);
   });
 });

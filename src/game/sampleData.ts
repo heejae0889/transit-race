@@ -1,10 +1,9 @@
-// 샘플 데이터 (공공데이터를 받기 전 화면 개발용)
-// 역·출구 좌표는 OpenStreetMap 실측값(data/osmSubway.ts). 소요 시간·배차 간격·버스 노선은 임의로 만든 값이다.
-// 공공데이터 수집 스크립트가 준비되면 DB(stops, routes, route_stops, segment_times, headways)로 대체한다.
+// 게임 데이터 형식과 연습 문제
+// 실제 데이터는 data/gangnam.ts (공공데이터 + OpenStreetMap). 나중에 DB(stops, routes, …)로 옮긴다.
 
 import { offsetPoint, type LatLng } from './geo';
 import type { TransitMode } from './fares';
-import { OSM_EXITS, OSM_STATIONS } from './data/osmSubway';
+import { GANGNAM_DATA } from './data/gangnam';
 
 export type DataStop = {
   id: string;
@@ -13,6 +12,8 @@ export type DataStop = {
   position: LatLng;
   parentId?: string; // 출구 → 역
   exitNo?: string;
+  arsId?: string; // 버스 정류장 번호
+  lines?: string[]; // 역을 지나는 노선 이름
 };
 
 export type DataRoute = {
@@ -27,6 +28,12 @@ export type DataRoute = {
   /** 구간 거리 (km) */
   segmentKm: number[];
   headwayMin: number;
+  /** true면 stopIds 순서로만 다닌다 (서울 버스: 기점→회차→기점이 한 줄) */
+  oneWay?: boolean;
+  /** stopIds[i]에서 탈 때의 방면 이름 */
+  towards?: string[];
+  /** 소요 시간이 추정값인지 */
+  estimated?: boolean;
 };
 
 export type TransitData = { stops: DataStop[]; routes: DataRoute[] };
@@ -43,86 +50,17 @@ export type Problem = {
   timeLimitSec: number;
 };
 
-const STATION_IDS: Record<string, string> = {
-  교대: 's-gyodae',
-  강남: 's-gangnam',
-  역삼: 's-yeoksam',
-  선릉: 's-seolleung',
-  삼성: 's-samseong',
-};
-
-const stations: DataStop[] = OSM_STATIONS.map(([name, lat, lng]) => ({
-  id: STATION_IDS[name],
-  kind: 'subway_station',
-  name,
-  position: { lat, lng },
-}));
-
-// 실제 출구 (OpenStreetMap). 출구 정보가 없는 역은 샘플 출구 2개를 둔다.
-const exits: DataStop[] = stations.flatMap((s) => {
-  const real = OSM_EXITS.filter(([name]) => name === s.name);
-  if (real.length > 0) {
-    return real.map(([, no, lat, lng]) => ({
-      id: `${s.id}-x${no}`,
-      kind: 'subway_entrance' as const,
-      name: `${s.name}역 ${no}번 출구`,
-      position: { lat, lng },
-      parentId: s.id,
-      exitNo: no,
-    }));
-  }
-  return [
-    { no: '1', bearing: 340 },
-    { no: '2', bearing: 160 },
-  ].map(({ no, bearing }) => ({
-    id: `${s.id}-x${no}`,
-    kind: 'subway_entrance' as const,
-    name: `${s.name}역 ${no}번 출구 (샘플 위치)`,
-    position: offsetPoint(s.position, bearing, 90),
-    parentId: s.id,
-    exitNo: no,
-  }));
-});
-
-// 테헤란로 샘플 버스 정류장 (역에서 북쪽 60m)
-const busStops: DataStop[] = stations.slice(1).map((s) => ({
-  id: `b-${s.id.slice(2)}`,
-  kind: 'bus_stop' as const,
-  name: `${s.name}역 버스정류장`,
-  position: offsetPoint(s.position, 20, 60),
-}));
-
-export const SAMPLE_DATA: TransitData = {
-  stops: [...stations, ...exits, ...busStops],
-  routes: [
-    {
-      id: 'subway-2',
-      mode: 'subway',
-      name: '2호선',
-      color: '#33a23d',
-      stopIds: stations.map((s) => s.id),
-      segmentMin: [2, 2, 2, 2],
-      segmentKm: [1.2, 0.8, 1.2, 1.3],
-      headwayMin: 3,
-    },
-    {
-      id: 'bus-sample',
-      mode: 'city_bus',
-      name: '샘플 테헤란로 버스',
-      color: '#3d5bab',
-      stopIds: busStops.map((s) => s.id),
-      segmentMin: [3, 4, 4],
-      segmentKm: [0.8, 1.2, 1.3],
-      headwayMin: 8,
-    },
-  ],
+const station = (name: string) => {
+  const s = GANGNAM_DATA.stops.find((x) => x.kind === 'subway_station' && x.name === name);
+  if (!s) throw new Error(`데이터에 ${name}역이 없어요`);
+  return s.position;
 };
 
 export const SAMPLE_PROBLEM: Problem = {
   id: 'sample-gangnam-seolleung',
-  title: '강남역 → 선릉역 근처 (샘플)',
-  start: offsetPoint(stations[1].position, 250, 120),
-  destination: offsetPoint(stations[3].position, 30, 150),
+  title: '강남역 → 선릉역 근처 (연습)',
+  start: offsetPoint(station('강남'), 250, 120),
+  destination: offsetPoint(station('선릉'), 30, 150),
   destinationName: '선릉역 북쪽',
   startMinute: 8 * 60 + 10,
   budget: 10000,
