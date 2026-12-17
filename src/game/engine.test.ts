@@ -59,7 +59,7 @@ const FIXTURE: TransitData = {
     },
   ],
 };
-const PROBLEM = { ...SAMPLE_PROBLEM, start: P(37.4995, 127.0), destination: P(37.4995, 127.0101), longestRideMin: 8 };
+const PROBLEM = { ...SAMPLE_PROBLEM, start: P(37.4995, 127.0), destination: P(37.4995, 127.0101) };
 
 describe('engine', () => {
   it('출구 옆에서만 지하철을 탈 수 있고, 양방향 노선은 두 방향 다 뜬다', () => {

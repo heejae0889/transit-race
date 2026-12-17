@@ -25,7 +25,8 @@ import {
 } from '@/game/engine';
 import { distanceMeters, type LatLng } from '@/game/geo';
 import { isFacing } from '@/game/rules';
-import { SAMPLE_PROBLEM, type DataStop } from '@/game/sampleData';
+import type { DataStop, Problem } from '@/game/sampleData';
+import { generateProblem, randomSeed } from '@/game/problem';
 import { GANGNAM_DATA } from '@/game/data/gangnam';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
@@ -33,7 +34,7 @@ import BigMap from './BigMap';
 import BoardingPanel from './BoardingPanel';
 import Radar from './Radar';
 import type { MapMarker } from './MiniMap';
-import { KAKAO_JS_KEY } from './kakao';
+import { KAKAO_JS_KEY, hasRoadviewNear } from './kakao';
 
 // 브라우저 전용 라이브러리(카카오 SDK)는 서버 렌더링에서 뺀다
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
@@ -45,7 +46,24 @@ function devStart(): LatLng | null {
   const m = new URLSearchParams(window.location.search).get('at')?.split(',').map(Number);
   return m && m.length === 2 && m.every(Number.isFinite) ? { lat: m[0], lng: m[1] } : null;
 }
-const problem = { ...SAMPLE_PROBLEM, start: devStart() ?? SAMPLE_PROBLEM.start };
+/** 주소의 ?seed= 로 같은 문제를 다시 풀 수 있다. 없으면 무작위 */
+function seedFromUrl(): number {
+  if (typeof window === 'undefined') return randomSeed();
+  const raw = new URLSearchParams(window.location.search).get('seed');
+  const v = raw === null || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isInteger(v) && v >= 0 ? v : randomSeed();
+}
+function makeProblem(seed: number): Problem {
+  const p = generateProblem(data, data.region, seed);
+  const at = devStart();
+  return at ? { ...p, start: at } : p;
+}
+/** 지금 문제의 시드를 주소에 적어 둔다 (새로고침·공유하면 같은 문제) */
+function rememberSeed(seed: number) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('seed', String(seed));
+  window.history.replaceState(null, '', url);
+}
 
 // 정류장·역·출구 마커. 정류장이 수백 개라 내 주변 것만 지도에 올린다.
 function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
@@ -62,26 +80,41 @@ const cellOf = (p: LatLng) => `${Math.round(p.lat * 2000)}:${Math.round(p.lng * 
 function nearbyMarkers(all: MapMarker[], center: LatLng, radiusM: number, keep?: (m: MapMarker) => boolean) {
   return all.filter((m) => keep?.(m) || distanceMeters(center, m.position) <= radiusM);
 }
-const DEST_MARKER: MapMarker = {
-  id: 'dest',
-  position: problem.destination,
-  kind: 'destination',
-  label: `도착지 · ${problem.destinationName}`,
-};
-const START_DISTANCE = distanceMeters(problem.start, problem.destination);
-
 export default function GameClient() {
   // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
-  const [state, setState] = useState<GameState | null>(() => createGame(problem, Date.now()));
+  const [state, setState] = useState<GameState | null>(() => createGame(makeProblem(seedFromUrl()), Date.now()));
+  const problem = (state as GameState).problem;
+  const useKakao = Boolean(KAKAO_JS_KEY);
+  // 카카오 로드뷰가 있으면, 출발지·도착지에 로드뷰 사진이 있는지 확인한 뒤 시작한다 (없으면 다른 문제)
+  const [checkedId, setCheckedId] = useState<string | null>(useKakao ? null : problem.id);
+  const ready = checkedId === problem.id;
   const [notice, setNotice] = useState<string | null>(null);
   const [lastRide, setLastRide] = useState<RideRecord | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const useKakao = Boolean(KAKAO_JS_KEY);
 
-  const start = useCallback(() => {
+  const newGame = useCallback((seed: number) => {
     setLastRide(null);
-    setState(createGame(problem, Date.now()));
+    setMapOpen(false);
+    setState(createGame(makeProblem(seed), Date.now()));
   }, []);
+  const restartSame = useCallback(() => newGame(problem.seed ?? randomSeed()), [newGame, problem.seed]);
+  const restartNew = useCallback(() => newGame(randomSeed()), [newGame]);
+
+  useEffect(() => {
+    if (problem.seed !== undefined) rememberSeed(problem.seed);
+    if (ready || !useKakao) return;
+    let cancelled = false;
+    Promise.all([hasRoadviewNear(problem.start, 30), hasRoadviewNear(problem.destination, 25)]).then(([a, b]) => {
+      if (cancelled) return;
+      if (a && b) {
+        setCheckedId(problem.id);
+        setState(createGame(problem, Date.now())); // 확인하는 동안 흐른 시간은 빼고 시작
+      } else newGame(randomSeed());
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [problem, ready, useKakao, newGame]);
 
   // 하차·시간 종료 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
   useEffect(() => {
@@ -142,6 +175,11 @@ export default function GameClient() {
   }, [notice]);
 
   const position = state?.position ?? problem.start;
+  const startDistance = useMemo(() => distanceMeters(problem.start, problem.destination), [problem]);
+  const destMarker: MapMarker = useMemo(
+    () => ({ id: 'dest', position: problem.destination, kind: 'destination', label: `도착지 · ${problem.destinationName}` }),
+    [problem],
+  );
   const pins = state?.pins;
   const phaseKind = state?.phase.kind;
 
@@ -177,14 +215,14 @@ export default function GameClient() {
       { id: 'dest', position: problem.destination, kind: 'destination' as const },
       ...(pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, kind: 'pin' as const })),
     ],
-    [pins],
+    [pins, problem.destination],
   );
-  const progress = Math.max(0, 1 - distanceMeters(position, problem.destination) / START_DISTANCE);
+  const progress = Math.max(0, 1 - distanceMeters(position, problem.destination) / startDistance);
   const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
   const bigMapMarkers: MapMarker[] = useMemo(
     () => [
       ...bigStops,
-      { ...DEST_MARKER, label: `${DEST_MARKER.label} · ${fmtDist(distanceMeters(position, problem.destination))}` },
+      { ...destMarker, label: `${destMarker.label} · ${fmtDist(distanceMeters(position, problem.destination))}` },
       ...(pins ?? []).map((p, i) => ({
         id: `pin-${i}`,
         position: p,
@@ -193,7 +231,7 @@ export default function GameClient() {
       })),
       { id: 'me', position, kind: 'me', heading, variant: 'cone', label: '내 위치' },
     ],
-    [bigStops, pins, position, heading],
+    [bigStops, destMarker, pins, position, heading, problem.destination],
   );
 
   // 나침반·로드뷰에 띄울 표시 (핑이 바뀔 때만 새로 만든다)
@@ -202,7 +240,7 @@ export default function GameClient() {
       { id: 'dest', position: problem.destination, label: '도착지', color: '#facc15' },
       ...(pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, label: '핑', color: '#c084fc' })),
     ],
-    [pins],
+    [pins, problem.destination],
   );
 
   if (!state) return <div className="flex h-screen items-center justify-center bg-black text-white">불러오는 중…</div>;
@@ -261,7 +299,10 @@ export default function GameClient() {
         )}
       </div>
 
-      {/* 오른쪽 위: 포기 */}
+      {/* 오른쪽 위: 목표 + 포기 */}
+      <p className="pointer-events-none absolute right-20 top-11 z-20 rounded-full bg-black/50 px-3 py-0.5 text-xs text-yellow-300 backdrop-blur">
+        목표: {problem.destinationName}
+      </p>
       {!ended && (
         <button
           onClick={onGiveUp}
@@ -326,8 +367,14 @@ export default function GameClient() {
         </Modal>
       )}
 
+      {!ready && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 text-sm text-white/80">
+          문제를 고르는 중… (출발지·도착지에 로드뷰가 있는지 확인해요)
+        </div>
+      )}
+
       {/* 결과 */}
-      {ended && <ResultModal state={state} onRestart={start} />}
+      {ended && <ResultModal state={state} onSame={restartSame} onNew={restartNew} />}
     </div>
   );
 }
@@ -338,7 +385,7 @@ const fmtClock = (minuteOfDay: number) => {
 };
 
 /** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
-function ResultModal({ state, onRestart }: { state: GameState; onRestart: () => void }) {
+function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () => void; onNew: () => void }) {
   if (state.phase.kind !== 'arrived' && state.phase.kind !== 'timeout' && state.phase.kind !== 'gave_up') return null;
   const at = state.phase.at;
   const real = (at - state.startedAt) / 1000;
@@ -347,6 +394,7 @@ function ResultModal({ state, onRestart }: { state: GameState; onRestart: () => 
   const title = arrived ? '도착!' : state.phase.kind === 'timeout' ? '시간 종료 · 도착 못 함' : '포기 · 도착 못 함';
   return (
     <Modal title={title}>
+      <p className="-mt-2 mb-3 text-sm text-neutral-400">{state.problem.title}</p>
       {arrived ? (
         <p className="mb-2 text-3xl font-bold">{recordSeconds(state, at).toFixed(1)}초</p>
       ) : (
@@ -366,9 +414,15 @@ function ResultModal({ state, onRestart }: { state: GameState; onRestart: () => 
           <li key={i}>{l.text}</li>
         ))}
       </ol>
-      <button onClick={onRestart} className="w-full rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
-        다시 하기
-      </button>
+      <div className="flex gap-2">
+        <button onClick={onSame} className="flex-1 rounded-lg bg-neutral-700 py-3 font-semibold hover:bg-neutral-600">
+          같은 문제 다시
+        </button>
+        <button onClick={onNew} className="flex-1 rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
+          새 문제
+        </button>
+      </div>
+      {state.problem.seed !== undefined && <p className="mt-2 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
     </Modal>
   );
 }

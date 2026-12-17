@@ -46,8 +46,9 @@ export type Problem = {
   destinationName: string;
   startMinute: number; // 자정부터 분
   budget: number;
-  longestRideMin: number;
   timeLimitSec: number;
+  /** 무작위 문제의 시드 (같은 시드 = 같은 문제) */
+  seed?: number;
 };
 
 const station = (name: string) => {
@@ -64,6 +65,5 @@ export const SAMPLE_PROBLEM: Problem = {
   destinationName: '선릉역 북쪽',
   startMinute: 8 * 60 + 10,
   budget: 10000,
-  longestRideMin: 8,
   timeLimitSec: 300,
 };

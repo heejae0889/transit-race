@@ -30,3 +30,17 @@ export function loadKakao(): Promise<any> {
   });
   return loading;
 }
+
+/** pos 근처(radiusM 안)에 로드뷰 사진이 있는지. 키가 없거나 SDK를 못 불러오면 true(확인 안 함) */
+export async function hasRoadviewNear(pos: { lat: number; lng: number }, radiusM = 30): Promise<boolean> {
+  let kakao: any;
+  try {
+    kakao = await loadKakao();
+  } catch {
+    return true;
+  }
+  const client = new kakao.maps.RoadviewClient();
+  return new Promise((resolve) =>
+    client.getNearestPanoId(new kakao.maps.LatLng(pos.lat, pos.lng), radiusM, (panoId: number | null) => resolve(Boolean(panoId))),
+  );
+}
