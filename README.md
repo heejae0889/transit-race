@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 대중교통 레이스 (가제)
 
-## Getting Started
+실제 한국의 로드뷰와 대중교통으로, 같은 출발지에서 같은 도착지까지 누가 먼저 도착하는지 실시간으로 겨루는 웹 게임.
+첫 지역은 서울 강남이고, 데이터 구조는 전국 확장을 전제로 설계했다.
 
-First, run the development server:
+## 지금 들어 있는 것
+
+| 경로 | 내용 |
+| --- | --- |
+| `src/game/geo.ts` | 거리·방위각 계산, 핑 나침반 바 위치 |
+| `src/game/clock.ts` | 판별 압축 비율 (가장 긴 탑승 구간 10초), 걷기 점프 거리 |
+| `src/game/fares.ts` | 수도권 통합환승 요금, 서울 택시 요금 (주간·심야) |
+| `src/game/rules.ts` | 탑승 반경, 도착 판정 30m, 거리 점수, 상대 표시, 순위 |
+| `src/game/game.test.ts` | 위 로직 테스트 |
+| `supabase/migrations/0001_init.sql` | DB 스키마 (전국 공용 정류장·노선, 지역, 문제, 경기 기록) |
+| `docs/fares.md` | 요금 출처 |
+
+## 처음 실행하기
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # 값 채우기 (아래 "준비할 키")
+npm test                     # 게임 로직 테스트
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 준비할 키
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| 키 | 어디서 | 비고 |
+| --- | --- | --- |
+| `NEXT_PUBLIC_KAKAO_JS_KEY` | [카카오 개발자](https://developers.kakao.com) > 내 애플리케이션 > 앱 키 | 플랫폼 > Web에 `http://localhost:3000` 등록 |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | [Supabase](https://supabase.com) 프로젝트 > Settings > API | 공개 키 |
+| `SUPABASE_SERVICE_ROLE_KEY` | 같은 곳 | 비밀 키, 서버 전용 |
+| `DATA_GO_KR_SERVICE_KEY` | [공공데이터포털](https://www.data.go.kr) 활용 신청 | 비밀 키 |
+| `SEOUL_OPEN_DATA_KEY` | [서울 열린데이터광장](https://data.seoul.go.kr) | 비밀 키 |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+키는 `.env.local`에만 넣고 GitHub나 채팅에 올리지 않는다.
 
-## Learn More
+## DB 만들기
 
-To learn more about Next.js, take a look at the following resources:
+Supabase 대시보드 > SQL Editor에 `supabase/migrations/0001_init.sql` 내용을 붙여 넣고 실행한다.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 원칙
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- 카카오 API 결과(로드뷰, 장소 검색 등)는 저장하지 않는다. DB에는 공공데이터만 쌓는다.
+- 실시간 위치와 채팅은 Supabase Realtime 채널로 주고받고, 테이블에는 리플레이용 이벤트만 남긴다.
+- 정류장·노선은 전국 공용 테이블이다. 지역(region)은 문제를 내는 구역일 뿐이다.
