@@ -23,7 +23,7 @@ describe('engine: 샘플 문제 한 판', () => {
 
     // 강남역 11번 출구 바로 옆(8m)까지 걸어온 상황
     const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x11')!;
-    let now = T0 + 30_000;
+    const now = T0 + 30_000;
     expect(boardingOptions(offsetPoint(exit.position, 90, 20), SAMPLE_DATA)).toHaveLength(0); // 20m 떨어지면 안 뜸
     s = setPosition(s, offsetPoint(exit.position, 90, 8), now);
     const opts = boardingOptions(s.position, SAMPLE_DATA);
