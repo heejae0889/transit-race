@@ -10,7 +10,6 @@ import {
   chooseExit,
   clearPins,
   createGame,
-  elapsedSeconds,
   exitsOf,
   orderedStops,
   ridePosition,
@@ -61,7 +60,8 @@ function useNow(intervalMs: number) {
 }
 
 export default function GameClient() {
-  const [state, setState] = useState<GameState | null>(null);
+  // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
+  const [state, setState] = useState<GameState | null>(() => createGame(problem, Date.now()));
   const [notice, setNotice] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatLine[]>([
     { id: 0, from: 'system', text: '상대와 연결되면 여기서 채팅해요. (실시간 대전은 다음 단계)' },
@@ -70,10 +70,6 @@ export default function GameClient() {
   const useKakao = Boolean(KAKAO_JS_KEY);
 
   const start = useCallback(() => setState(createGame(problem, Date.now())), []);
-
-  useEffect(() => {
-    start();
-  }, [start]);
 
   // 하차·시간 종료 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
   useEffect(() => {
@@ -166,18 +162,8 @@ export default function GameClient() {
         </div>
       )}
 
-      {/* 이동 안내 */}
-      {state.phase.kind === 'walking' && (
-        <div className="pointer-events-none absolute bottom-6 left-6 z-10 rounded-lg bg-black/60 px-4 py-2 text-sm">
-          가고 싶은 곳을 더블클릭하면 그 지점으로 이동 · 드래그해서 둘러보기
-        </div>
-      )}
-
       {/* 오른쪽: 휴대폰 */}
       <div className="absolute bottom-4 right-4 z-20 h-[calc(50vh-1rem)] min-h-[360px] w-[300px]">
-        <div className="absolute -top-9 left-0">
-          <RemainingTime state={state} />
-        </div>
         <PhonePanel
           center={state.position}
           markers={phoneMarkers}
@@ -191,6 +177,9 @@ export default function GameClient() {
           onSend={onSend}
           money={state.money}
           fares={state.fares}
+          timerStart={state.startedAt}
+          timerLimitSec={state.problem.timeLimitSec}
+          timerEnd={state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : null}
         />
       </div>
 
@@ -233,18 +222,6 @@ export default function GameClient() {
           </button>
         </Modal>
       )}
-    </div>
-  );
-}
-
-/** 남은 시간 (휴대폰 왼쪽 위). 0.25초마다 이 부분만 다시 그린다. */
-function RemainingTime({ state }: { state: GameState }) {
-  const now = useNow(250);
-  const end = state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : now;
-  const remaining = Math.max(0, state.problem.timeLimitSec - elapsedSeconds(state, end));
-  return (
-    <div className={`rounded-lg bg-black/60 px-3 py-1.5 text-sm font-semibold backdrop-blur ${remaining < 60 ? 'text-rose-400' : ''}`}>
-      남은 시간 {Math.floor(remaining / 60)}:{String(Math.floor(remaining % 60)).padStart(2, '0')}
     </div>
   );
 }

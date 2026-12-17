@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { BoardingOption } from '@/game/engine';
 import type { LatLng } from '@/game/geo';
 import MiniMap, { type MapMarker } from './MiniMap';
@@ -22,7 +22,27 @@ type Props = {
   onSend: (text: string) => void;
   money: number;
   fares: { label: string; amount: number }[];
+  /** 남은 시간 표시용: 출발 시각(ms), 제한 시간(초), 끝난 시각(ms, 진행 중이면 null) */
+  timerStart: number;
+  timerLimitSec: number;
+  timerEnd: number | null;
 };
+
+/** 남은 시간 (휴대폰 상단). 0.25초마다 이 부분만 다시 그린다. */
+function RemainingTime({ start, limitSec, end }: { start: number; limitSec: number; end: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (end !== null) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [end]);
+  const remaining = Math.max(0, limitSec - ((end ?? now) - start) / 1000);
+  return (
+    <span className={`font-semibold ${remaining < 60 ? 'text-rose-400' : 'text-white'}`}>
+      남은 시간 {Math.floor(remaining / 60)}:{String(Math.floor(remaining % 60)).padStart(2, '0')}
+    </span>
+  );
+}
 
 type Tab = 'map' | 'chat' | 'card';
 
@@ -31,7 +51,7 @@ function PhonePanel(p: Props) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-[32px] border-4 border-neutral-700 bg-neutral-950 shadow-2xl">
       <div className="flex items-center justify-between px-5 pb-1 pt-3 text-xs text-neutral-400">
-        <span>휴대폰</span>
+        <RemainingTime start={p.timerStart} limitSec={p.timerLimitSec} end={p.timerEnd} />
         <span>교통카드 {p.money.toLocaleString()}원</span>
       </div>
 
@@ -40,9 +60,6 @@ function PhonePanel(p: Props) {
           <div className="flex h-full flex-col">
             <div className="relative min-h-0 flex-1">
               <MiniMap center={p.center} markers={p.markers} onPick={p.onPick} />
-              <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-[11px]">
-                더블클릭: 핑 · 확대: 휠/두 손가락
-              </div>
               {p.pinCount > 0 && (
                 <button
                   onClick={p.onClearPins}
