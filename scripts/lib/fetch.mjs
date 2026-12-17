@@ -21,7 +21,9 @@ export async function cachedFetch(name, url, init, { keyParam } = {}) {
   }
   await sleep(DELAY_MS);
   stats.calls++;
-  const res = await fetch(url, init);
+  // 응답이 없는 서버를 끝없이 기다리지 않게 (기본 30초)
+  const { timeoutMs = 30_000, ...rest } = init ?? {};
+  const res = await fetch(url, { ...rest, signal: AbortSignal.timeout(timeoutMs) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status} ${text.slice(0, 200)}`);
   let body;
@@ -41,9 +43,9 @@ const OVERPASS_SERVERS = [
   'https://overpass.private.coffee/api/interpreter',
 ];
 
-/** Overpass 요청: 서버 4곳을 돌며 최대 3번 재시도. 실패하면 null */
+/** Overpass 요청: 서버 4곳을 돌며 2번까지 시도 (서버마다 25초 제한). 실패하면 null */
 export async function overpass(cacheName, q) {
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     for (const url of OVERPASS_SERVERS) {
       try {
         const body = await cachedFetch(cacheName, url, {
@@ -55,16 +57,18 @@ export async function overpass(cacheName, q) {
             'User-Agent': 'transit-race-data/0.1 (+https://github.com/heejae0889/transit-race)',
           },
           body: 'data=' + encodeURIComponent(q),
+          timeoutMs: 25_000,
         });
         if (Array.isArray(body?.elements) && body.elements.length) return body;
       } catch (e) {
-        const short = e.message.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 90);
+        const msg = e.name === 'TimeoutError' ? '25초 안에 응답 없음' : e.message;
+        const short = msg.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 90);
         console.log(`  ${new URL(url).host} 실패 (${short})`);
       }
     }
-    if (attempt < 3) {
-      console.log(`  서버가 모두 바빠요. ${attempt * 15}초 뒤 다시 시도 (${attempt}/3)`);
-      await sleep(attempt * 15_000);
+    if (attempt < 2) {
+      console.log('  서버가 모두 바빠요. 15초 뒤 한 번 더 시도');
+      await sleep(15_000);
     }
   }
   return null;

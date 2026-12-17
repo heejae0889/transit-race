@@ -36,7 +36,8 @@ try {
   }
 
   console.log('5) 지하철 노선 순서');
-  let lines = await subway.collectLines(region);
+  // 역 수집이 서버 문제로 실패했다면 노선도 실패할 가능성이 커서, 기다리지 않고 받아 둔 것을 쓴다
+  let lines = stationSource === subway.name ? await subway.collectLines(region) : [];
   if (lines.length) {
     writeFileSync(paths.lines, JSON.stringify({ source: subway.name, fetchedAt: new Date().toISOString(), lines }));
   } else if (existsSync(paths.lines)) {
