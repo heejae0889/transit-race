@@ -35,6 +35,13 @@ export class TransitFareCard {
   private journey: Journey | null = null;
   constructor(private table: FareTable = SEOUL_FARES) {}
 
+  /** 상태를 바꾸지 않고 계산해 보기 위한 복사본 */
+  clone(): TransitFareCard {
+    const c = new TransitFareCard(this.table);
+    c.journey = this.journey ? { ...this.journey } : null;
+    return c;
+  }
+
   private windowFor(minuteOfDay: number) {
     const h = Math.floor(minuteOfDay / 60) % 24;
     return h >= 21 || h < 7 ? this.table.nightTransferWindowMin : this.table.transferWindowMin;
