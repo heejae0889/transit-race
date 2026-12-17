@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   addPin,
+  approachHint,
   board,
   boardingOptions,
   chooseExit,
@@ -193,6 +194,12 @@ export default function GameClient() {
     .filter((o) => isFacing(position, state?.heading ?? 0, o.stop.position))
     .map((o) => `${o.route.id}:${o.direction}:${o.stop.id}`)
     .join('|');
+  // 바라보는 쪽에 정류장이 있는데 아직 멀면 "조금 더 가까이" (방향은 5° 단위로 묶어 계산을 줄인다)
+  const headingBucket = Math.round((state?.heading ?? 0) / 5) * 5;
+  const hint = useMemo(
+    () => (phaseKind === 'walking' ? approachHint(position, headingBucket, data) : null),
+    [phaseKind, position, headingBucket],
+  );
   const options = useMemo(
     () => nearOptions.filter((o) => facingKey.split('|').includes(`${o.route.id}:${o.direction}:${o.stop.id}`)),
     [nearOptions, facingKey],
@@ -282,6 +289,9 @@ export default function GameClient() {
 
       {/* 왼쪽 아래: GTA식 미니맵 + 남은 시간·돈 */}
       <div className="absolute bottom-4 left-4 z-20">
+        {state.penaltySec > 0 && (
+          <p className="mb-1 text-[11px] text-white/80 [text-shadow:0_1px_2px_#000]">대중교통 벌점 +{state.penaltySec}초 (남은 시간에 반영됨)</p>
+        )}
         <Radar
           position={state.position}
           heading={state.heading}
@@ -294,9 +304,6 @@ export default function GameClient() {
           money={state.money}
           budget={state.problem.budget}
         />
-        {state.penaltySec > 0 && (
-          <p className="mt-1 text-[11px] text-white/70 [text-shadow:0_1px_2px_#000]">대중교통 벌점 +{state.penaltySec}초 (남은 시간에 반영됨)</p>
-        )}
       </div>
 
       {/* 오른쪽 위: 목표 + 포기 */}
@@ -329,6 +336,13 @@ export default function GameClient() {
       {state.phase.kind === 'walking' && options.length > 0 && !mapOpen && (
         <div className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2">
           <BoardingPanel options={options} onBoard={onBoard} />
+        </div>
+      )}
+
+      {state.phase.kind === 'walking' && options.length === 0 && hint && !mapOpen && (
+        <div className="pointer-events-none absolute bottom-8 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-sm backdrop-blur">
+          <span className="font-semibold">{hint.stop.name}</span>
+          <span className="text-white/70"> · {Math.round(hint.distanceM)}m 앞 · 조금 더 가까이 가면 탈 수 있어요</span>
         </div>
       )}
 

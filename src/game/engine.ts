@@ -7,7 +7,7 @@
 
 import { TransitFareCard } from './fares';
 import { distanceMeters, offsetPoint, type LatLng } from './geo';
-import { BOARDING_RADIUS_M, MAX_PINS, TRANSIT_PENALTY_SEC_PER_MIN, hasArrived, isFacing } from './rules';
+import { APPROACH_HINT_RADIUS_M, BOARDING_RADIUS_M, MAX_PINS, TRANSIT_PENALTY_SEC_PER_MIN, hasArrived, isFacing } from './rules';
 import type { DataRoute, DataStop, Problem, TransitData } from './sampleData';
 
 /** 방금 탄 대중교통 (화면 안내용) */
@@ -146,6 +146,25 @@ export function boardingOptions(position: LatLng, data: TransitData): BoardingOp
     options.push(...optionsAt(entry, boardStopId, data));
   }
   return options;
+}
+
+/**
+ * 바라보는 쪽에 정류장·출구가 있는데 아직 탈 거리(BOARDING_RADIUS_M)가 아니면, 가장 가까운 것과 거리
+ * (화면에 "조금 더 가까이" 안내를 띄우는 데 쓴다)
+ */
+export function approachHint(position: LatLng, heading: number, data: TransitData): { stop: DataStop; distanceM: number } | null {
+  let best: { stop: DataStop; distanceM: number } | null = null;
+  for (const s of data.stops) {
+    if (s.kind === 'subway_station') continue;
+    const d = distanceMeters(position, s.position);
+    if (d > APPROACH_HINT_RADIUS_M || (best && d >= best.distanceM)) continue;
+    if (!isFacing(position, heading, s.position)) continue;
+    // 탈 노선이 있는 곳만 (출구는 역에 노선이 있어야)
+    const boardId = s.kind === 'subway_entrance' ? s.parentId! : s.id;
+    if (!indexOf(data).routesByStop.get(boardId)?.length) continue;
+    best = { stop: s, distanceM: d };
+  }
+  return best && best.distanceM > BOARDING_RADIUS_M ? best : null;
 }
 
 /** 역 안에서 갈아탈 수 있는 노선 (내린 노선 제외) */

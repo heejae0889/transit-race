@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addPin,
+  approachHint,
   board,
   boardingOptions,
   chooseExit,
@@ -71,6 +72,14 @@ describe('engine', () => {
     const exitB = FIXTURE.stops.find((x) => x.id === 's-B-x1')!;
     const atB = boardingOptions(exitB.position, FIXTURE).map((o) => `${o.route.id}:${o.towards}`);
     expect(atB.sort()).toEqual(['L1:A', 'L1:C', 'L2:C']);
+  });
+
+  it('정류장 쪽을 보는데 아직 멀면 "조금 더 가까이" 안내, 탈 거리면 안내 없음', () => {
+    const b2 = FIXTURE.stops.find((x) => x.id === 'b-2')!;
+    const west20 = offsetPoint(b2.position, 270, 20); // 정류장 서쪽 20m → 정류장은 동쪽(90°)
+    expect(approachHint(west20, 90, FIXTURE)?.stop.id).toBe('b-2');
+    expect(approachHint(west20, 270, FIXTURE)).toBeNull(); // 등지고 있으면 없음
+    expect(approachHint(offsetPoint(b2.position, 270, 8), 90, FIXTURE)).toBeNull(); // 이미 탈 수 있는 거리
   });
 
   it('한 방향 버스는 정해진 순서로만, 방면 이름이 붙는다', () => {

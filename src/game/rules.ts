@@ -12,6 +12,8 @@ export const TRANSIT_PENALTY_SEC_PER_MIN = 0.5;
 export const FACING_HALF_ANGLE_DEG = 45;
 /** 이보다 가까우면 방향이 의미 없어서(바로 위에 서 있음) 어느 쪽을 봐도 뜬다 */
 export const FACING_ANY_WITHIN_M = 3;
+/** 이 거리 안의 정류장·출구를 바라보면, 탈 수 있는 거리(BOARDING_RADIUS_M)가 아니어도 "조금 더 가까이" 안내를 띄운다 */
+export const APPROACH_HINT_RADIUS_M = 45;
 
 export type StopKind = 'bus_stop' | 'subway_entrance' | 'taxi_point';
 
