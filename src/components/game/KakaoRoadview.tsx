@@ -17,8 +17,8 @@ type Props = {
 
 // 이동은 화면 더블클릭으로만 한다.
 // 카카오 로드뷰 자체의 클릭 이동(바닥 화살표)과 더블클릭 확대는 막는다. 드래그로 둘러보기는 그대로 된다.
-// 카카오 로드뷰의 viewpoint.tilt 부호: 아래를 볼 때 음수면 -1 (실제 화면에서 확인 후 조정)
-const TILT_DOWN_SIGN = -1;
+// 카카오 로드뷰의 viewpoint.tilt: 아래를 볼 때 양수 (실제 화면에서 확인)
+const TILT_DOWN_SIGN = 1;
 
 const DIRECTION_LABELS = new Set(['동', '서', '남', '북', '북동', '북서', '남동', '남서']);
 
@@ -35,6 +35,7 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
   const rv = useRef<any>(null);
   const client = useRef<any>(null);
   const overlays = useRef<any[]>([]);
+  const observerRef = useRef<MutationObserver | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cb = useRef({ onMoved, onPan });
@@ -61,13 +62,20 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
         rv.current = new kakao.maps.Roadview(el.current);
         client.current = new kakao.maps.RoadviewClient();
         if (process.env.NODE_ENV !== 'production') (window as any).__roadview = rv.current; // 개발 중 확인용
-        const hide = () => requestAnimationFrame(() => el.current && hideNavigationLayer(el.current));
-        kakao.maps.event.addListener(rv.current, 'init', () => {
-          setReady(true);
-          hide();
+        // 카카오가 화살표 층을 나중에 만들거나 다시 그려도 계속 숨기도록 변화를 지켜본다
+        let pending = false;
+        const observer = new MutationObserver(() => {
+          if (pending) return;
+          pending = true;
+          requestAnimationFrame(() => {
+            pending = false;
+            if (el.current) hideNavigationLayer(el.current);
+          });
         });
+        observer.observe(el.current, { childList: true, subtree: true });
+        observerRef.current = observer;
+        kakao.maps.event.addListener(rv.current, 'init', () => setReady(true));
         kakao.maps.event.addListener(rv.current, 'position_changed', () => {
-          hide();
           const p = rv.current.getPosition();
           setError(null);
           cb.current.onMoved({ lat: p.getLat(), lng: p.getLng() });
@@ -80,6 +88,7 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
       .catch((e: Error) => setError(e.message));
     return () => {
       cancelled = true;
+      observerRef.current?.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

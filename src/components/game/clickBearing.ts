@@ -11,12 +11,24 @@ export function clickBearing(heading: number, fovDeg: number, x: number, width: 
   return (((heading + delta) % 360) + 360) % 360;
 }
 
-/** 카카오 로드뷰 확대 단계(-3~3)에 따른 대략적인 가로 시야각 */
+// 카카오 로드뷰 확대 단계별 가로 시야각 (실제 화면에서 측정: -3 → 106°, 0 → 75°, 3 → 39.3°)
+const FOV_TABLE: [number, number][] = [
+  [-3, 106],
+  [0, 75],
+  [3, 39.3],
+];
+
 export function roadviewFov(zoom: number): number {
-  return 110 * Math.pow(0.75, zoom);
+  const z = Math.max(-3, Math.min(3, zoom));
+  for (let i = 0; i < FOV_TABLE.length - 1; i++) {
+    const [z0, f0] = FOV_TABLE[i];
+    const [z1, f1] = FOV_TABLE[i + 1];
+    if (z <= z1) return f0 + ((z - z0) / (z1 - z0)) * (f1 - f0);
+  }
+  return FOV_TABLE[FOV_TABLE.length - 1][1];
 }
 
-export const CAMERA_HEIGHT_M = 2.5; // 로드뷰 촬영 카메라 높이 (대략)
+export const CAMERA_HEIGHT_M = 2.0; // 로드뷰 촬영 카메라 높이 (대략, 화면에서 맞춰 보며 조정)
 export const MAX_CLICK_DISTANCE_M = 60; // 하늘·지평선 근처를 클릭하면 이 거리만큼
 export const MIN_CLICK_DISTANCE_M = 3;
 
