@@ -2,7 +2,7 @@
 
 import { distanceMeters, isWithin, type LatLng } from './geo';
 
-export const BOARDING_RADIUS_M = 25;
+export const BOARDING_RADIUS_M = 12; // 정류장·출구 바로 옆 도로에서만 탈 수 있게
 export const ARRIVAL_RADIUS_M = 30;
 export const OPPONENT_VISIBLE_RADIUS_M = 50;
 export const MAX_PINS = 1;

@@ -8,10 +8,10 @@ import {
   exitsOf,
   ridePosition,
   tick,
+  setPosition,
   turn,
-  walkForward,
 } from './engine';
-import { distanceMeters, bearingDeg } from './geo';
+import { distanceMeters, offsetPoint } from './geo';
 import { SAMPLE_DATA, SAMPLE_PROBLEM } from './sampleData';
 
 const T0 = 1_000_000;
@@ -21,14 +21,11 @@ describe('engine: 샘플 문제 한 판', () => {
     let s = createGame(SAMPLE_PROBLEM, T0);
     expect(boardingOptions(s.position, SAMPLE_DATA)).toHaveLength(0);
 
-    // 강남역 1번 출구 쪽으로 걸어가기
+    // 강남역 11번 출구 바로 옆(8m)까지 걸어온 상황
     const exit = SAMPLE_DATA.stops.find((x) => x.id === 's-gangnam-x11')!;
-    let now = T0;
-    for (let i = 0; i < 20 && distanceMeters(s.position, exit.position) > 20; i++) {
-      s = { ...s, heading: bearingDeg(s.position, exit.position) };
-      now += 600;
-      s = walkForward(s, now);
-    }
+    let now = T0 + 30_000;
+    expect(boardingOptions(offsetPoint(exit.position, 90, 20), SAMPLE_DATA)).toHaveLength(0); // 20m 떨어지면 안 뜸
+    s = setPosition(s, offsetPoint(exit.position, 90, 8), now);
     const opts = boardingOptions(s.position, SAMPLE_DATA);
     const line2East = opts.find((o) => o.route.id === 'subway-2' && o.towards === '삼성');
     expect(line2East).toBeDefined();
