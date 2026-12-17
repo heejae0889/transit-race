@@ -2,6 +2,7 @@
 
 // 멀티플레이 결과 화면: 왼쪽은 내 등수와 통계, 오른쪽은 모두의 등수
 // 아직 달리는 사람이 있으면 등수는 "현재"이고, 그 사람이 끝나면 자동으로 바뀐다.
+import Link from 'next/link';
 import { finishSummary, type GameState } from '@/game/engine';
 import type { PlayerResult } from '@/multiplayer/room';
 import type { RankRow } from './GameClient';
@@ -56,17 +57,26 @@ export default function MultiResult({ state, rows, isHost, onNextRound, busy }: 
           </section>
         </div>
 
-        <div className="mx-auto mt-6 max-w-md">
+        <div className="mx-auto mt-6 flex max-w-xl gap-3">
+          {/* 방에서 나가 첫 화면으로 (나가면 다른 사람 화면에는 '나감'으로 보인다) */}
+          <Link
+            href="/"
+            className="shrink-0 rounded-full border-2 border-white/30 px-6 py-4 text-center text-lg font-semibold text-white/90 hover:border-white/60 hover:text-white"
+          >
+            메인 화면으로
+          </Link>
           {isHost ? (
             <button
               onClick={onNextRound}
               disabled={busy}
-              className="w-full rounded-full bg-yellow-300 py-4 text-lg font-bold text-black hover:bg-yellow-200 disabled:opacity-60"
+              className="flex-1 rounded-full bg-yellow-300 py-4 text-lg font-bold text-black hover:bg-yellow-200 disabled:opacity-60"
             >
               {busy ? '문제를 고르는 중…' : '다음 판 시작'}
             </button>
           ) : (
-            <p className="rounded-full bg-neutral-800 py-4 text-center text-white/80">방장이 다음 판을 시작하면 같이 시작해요</p>
+            <p className="flex flex-1 items-center justify-center rounded-full bg-neutral-800 px-4 py-4 text-center text-white/80">
+              방장이 다음 판을 시작하면 같이 시작해요
+            </p>
           )}
         </div>
       </div>

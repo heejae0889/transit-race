@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {
   addPin,
   approachHint,
@@ -507,7 +508,10 @@ function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () =>
           새 문제
         </button>
       </div>
-      {state.problem.seed !== undefined && <p className="mt-2 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
+      <Link href="/" className="mt-2 block rounded-lg py-2 text-center text-sm text-neutral-400 hover:bg-neutral-800 hover:text-white">
+        메인 화면으로
+      </Link>
+      {state.problem.seed !== undefined && <p className="mt-1 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
     </Modal>
   );
 }
