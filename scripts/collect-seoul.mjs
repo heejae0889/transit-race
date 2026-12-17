@@ -50,6 +50,18 @@ function loadEnv() {
   return env;
 }
 const env = { ...loadEnv(), ...process.env };
+
+// .env.example 은 GitHub에 올라가는 파일이라 값이 들어 있으면 안 된다
+if (existsSync('.env.example')) {
+  const filled = readFileSync('.env.example', 'utf8')
+    .split('\n')
+    .filter((l) => /^\s*[A-Z0-9_]+\s*=\s*\S/.test(l))
+    .map((l) => l.split('=')[0].trim());
+  if (filled.length) {
+    console.warn(`⚠ .env.example 에 값이 들어 있어요 (${filled.join(', ')}). 이 파일은 GitHub에 올라가요!`);
+    console.warn('  키는 .env.local 에만 넣고, .env.example 은  git checkout .env.example  으로 되돌려 주세요.\n');
+  }
+}
 const DATA_KEY = env.DATA_GO_KR_SERVICE_KEY;
 if (!DATA_KEY) {
   console.error('✗ .env.local 에 DATA_GO_KR_SERVICE_KEY 가 없어요. 공공데이터포털 일반 인증키(Decoding)를 넣어 주세요.');
@@ -205,7 +217,12 @@ async function collectSubwayOsm() {
     try {
       body = await cachedFetch('osmSubway', url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+          // Overpass는 User-Agent가 없거나 기본값이면 406/429로 거절한다
+          'User-Agent': 'transit-race-data/0.1 (+https://github.com/heejae0889/transit-race)',
+        },
         body: 'data=' + encodeURIComponent(q),
       });
       break;
