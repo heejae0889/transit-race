@@ -32,7 +32,8 @@ npm run dev                  # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | [Supabase](https://supabase.com) 프로젝트 > Settings > API | 공개 키 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 같은 곳 | 비밀 키, 서버 전용 |
 | `DATA_GO_KR_SERVICE_KEY` | [공공데이터포털](https://www.data.go.kr) 활용 신청 | 비밀 키 |
-| `SEOUL_OPEN_DATA_KEY` | [서울 열린데이터광장](https://data.seoul.go.kr) | 비밀 키 |
+| `SEOUL_OPEN_DATA_KEY` | [서울 열린데이터광장](https://data.seoul.go.kr) 일반 인증키 | 비밀 키 |
+| `SEOUL_SUBWAY_REALTIME_KEY` | 서울 열린데이터광장 실시간 지하철 인증키 | 비밀 키 |
 
 키는 `.env.local`에만 넣고 GitHub나 채팅에 올리지 않는다.
 
