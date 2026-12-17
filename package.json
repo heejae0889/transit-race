@@ -17,7 +17,10 @@
     "data:all": "node scripts/collect.mjs && node scripts/check-data.mjs && node scripts/build-game-data.mjs"
   },
   "dependencies": {
+    "@fontsource/do-hyeon": "^5.3.1",
+    "@fontsource/gothic-a1": "^5.3.1",
     "@supabase/supabase-js": "^2.120.1",
+    "galmuri": "^2.40.3",
     "maplibre-gl": "^6.22.0",
     "next": "16.5.3",
     "react": "19.3.1",
