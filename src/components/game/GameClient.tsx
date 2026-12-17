@@ -23,6 +23,7 @@ import {
   type Ride,
 } from '@/game/engine';
 import { distanceMeters, type LatLng } from '@/game/geo';
+import { isFacing } from '@/game/rules';
 import { SAMPLE_PROBLEM, type DataStop } from '@/game/sampleData';
 import { GANGNAM_DATA } from '@/game/data/gangnam';
 import CompassBar from './CompassBar';
@@ -142,9 +143,19 @@ export default function GameClient() {
   const pins = state?.pins;
   const phaseKind = state?.phase.kind;
 
-  const options = useMemo(
+  // 가까운 정류장·출구의 노선 (위치가 바뀔 때만 계산)
+  const nearOptions = useMemo(
     () => (phaseKind === 'walking' ? boardingOptions(position, data) : []),
     [phaseKind, position],
+  );
+  // 그중 지금 바라보는 쪽에 있는 것만 카드로 보여 준다
+  const facingKey = nearOptions
+    .filter((o) => isFacing(position, state?.heading ?? 0, o.stop.position))
+    .map((o) => `${o.route.id}:${o.direction}:${o.stop.id}`)
+    .join('|');
+  const options = useMemo(
+    () => nearOptions.filter((o) => facingKey.split('|').includes(`${o.route.id}:${o.direction}:${o.stop.id}`)),
+    [nearOptions, facingKey],
   );
 
   const pinMarkers = useMemo(
