@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { walkStepMeters, gameClockLabel } from '@/game/clock';
+import { gameClockLabel } from '@/game/clock';
 import {
   addPin,
   board,
@@ -119,7 +119,6 @@ export default function GameClient() {
 
   if (!state) return <div className="flex h-screen items-center justify-center bg-black text-white">불러오는 중…</div>;
 
-  const stepMeters = walkStepMeters(state.ratio);
   const elapsed = elapsedSeconds(state, now);
   const remaining = Math.max(0, state.problem.timeLimitSec - elapsed);
   const compassTargets = [
@@ -139,7 +138,6 @@ export default function GameClient() {
         ) : useKakao ? (
           <KakaoRoadview
             position={state.position}
-            stepMeters={stepMeters}
             markers={roadviewMarkers}
             onMoved={onMoved}
             onPan={onPan}
@@ -149,8 +147,7 @@ export default function GameClient() {
             position={state.position}
             heading={state.heading}
             destination={problem.destination}
-            stepMeters={stepMeters}
-            onMove={(bearing) => setState((s) => (s ? walkToward(s, bearing, Date.now()) : s))}
+            onMove={(bearing, distance) => setState((s) => (s ? walkToward(s, bearing, distance, Date.now()) : s))}
             onLook={(h) => setState((s) => (s ? setHeading(s, h) : s))}
           />
         )}
@@ -181,7 +178,7 @@ export default function GameClient() {
       {/* 이동 안내 */}
       {state.phase.kind === 'walking' && (
         <div className="pointer-events-none absolute bottom-6 left-6 z-10 rounded-lg bg-black/60 px-4 py-2 text-sm">
-          가고 싶은 쪽을 더블클릭하면 {Math.round(stepMeters)}m 이동 · 드래그해서 둘러보기
+          가고 싶은 곳을 더블클릭하면 그 지점으로 이동 · 드래그해서 둘러보기
         </div>
       )}
 

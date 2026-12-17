@@ -3,15 +3,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { distanceMeters, offsetPoint, type LatLng } from '@/game/geo';
-import { clickBearing, roadviewFov } from './clickBearing';
+import { clickBearing, clickGroundDistance, roadviewFov } from './clickBearing';
 import { loadKakao } from './kakao';
 
 export type RoadviewMarker = { id: string; position: LatLng; label: string; color: string };
 
 type Props = {
   position: LatLng;
-  /** 더블클릭 한 번에 점프할 거리 (clock.walkStepMeters) */
-  stepMeters: number;
   markers: RoadviewMarker[];
   onMoved: (pos: LatLng) => void;
   onPan: (pan: number) => void;
@@ -19,7 +17,19 @@ type Props = {
 
 // 이동은 화면 더블클릭으로만 한다.
 // 카카오 로드뷰 자체의 클릭 이동(바닥 화살표)과 더블클릭 확대는 막는다. 드래그로 둘러보기는 그대로 된다.
-export default function KakaoRoadview({ position, stepMeters, markers, onMoved, onPan }: Props) {
+// 카카오 로드뷰의 viewpoint.tilt 부호: 아래를 볼 때 음수면 -1 (실제 화면에서 확인 후 조정)
+const TILT_DOWN_SIGN = -1;
+
+const DIRECTION_LABELS = new Set(['동', '서', '남', '북', '북동', '북서', '남동', '남서']);
+
+/** 카카오 로드뷰가 그리는 이동 화살표·방향 표시(동/서 등) 층을 숨긴다. 사진, 줌 버튼, 출처 표시는 그대로 둔다. */
+function hideNavigationLayer(container: HTMLElement) {
+  const span = [...container.querySelectorAll('span')].find((s) => DIRECTION_LABELS.has(s.textContent?.trim() ?? ''));
+  const layer = span?.parentElement?.parentElement?.parentElement;
+  if (layer && layer.style.display !== 'none') layer.style.display = 'none';
+}
+
+export default function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const rv = useRef<any>(null);
@@ -27,10 +37,10 @@ export default function KakaoRoadview({ position, stepMeters, markers, onMoved, 
   const overlays = useRef<any[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const cb = useRef({ onMoved, onPan, stepMeters });
+  const cb = useRef({ onMoved, onPan });
   useEffect(() => {
-    cb.current = { onMoved, onPan, stepMeters };
-  }, [onMoved, onPan, stepMeters]);
+    cb.current = { onMoved, onPan };
+  }, [onMoved, onPan]);
 
   const jumpTo = (target: LatLng, radius: number) => {
     const kakao = window.kakao;
@@ -50,8 +60,14 @@ export default function KakaoRoadview({ position, stepMeters, markers, onMoved, 
         if (cancelled || !el.current) return;
         rv.current = new kakao.maps.Roadview(el.current);
         client.current = new kakao.maps.RoadviewClient();
-        kakao.maps.event.addListener(rv.current, 'init', () => setReady(true));
+        if (process.env.NODE_ENV !== 'production') (window as any).__roadview = rv.current; // 개발 중 확인용
+        const hide = () => requestAnimationFrame(() => el.current && hideNavigationLayer(el.current));
+        kakao.maps.event.addListener(rv.current, 'init', () => {
+          setReady(true);
+          hide();
+        });
         kakao.maps.event.addListener(rv.current, 'position_changed', () => {
+          hide();
           const p = rv.current.getPosition();
           setError(null);
           cb.current.onMoved({ lat: p.getLat(), lng: p.getLng() });
@@ -78,10 +94,14 @@ export default function KakaoRoadview({ position, stepMeters, markers, onMoved, 
       if (!rv.current) return;
       const rect = node.getBoundingClientRect();
       const vp = rv.current.getViewpoint();
-      const bearing = clickBearing(vp.pan, roadviewFov(vp.zoom ?? 0), e.clientX - rect.left, rect.width);
+      const fov = roadviewFov(vp.zoom ?? 0);
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const bearing = clickBearing(vp.pan, fov, x, rect.width);
+      const distance = clickGroundDistance(TILT_DOWN_SIGN * (vp.tilt ?? 0), fov, y, rect.width, rect.height);
       const p = rv.current.getPosition();
-      const step = cb.current.stepMeters;
-      jumpTo(offsetPoint({ lat: p.getLat(), lng: p.getLng() }, bearing, step), Math.max(20, step / 2));
+      // 클릭한 바닥 지점 근처의 로드뷰 사진으로 이동
+      jumpTo(offsetPoint({ lat: p.getLat(), lng: p.getLng() }, bearing, distance), Math.max(10, distance * 0.35));
     };
     const blockClick = (e: MouseEvent) => e.stopPropagation();
     node.addEventListener('dblclick', onDbl, true);
