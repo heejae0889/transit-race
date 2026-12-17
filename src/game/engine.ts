@@ -40,6 +40,8 @@ export type GameState = {
   /** 대중교통으로 보낸 실제 시간 합 (분) — 게임 속 시계와 환승 시간 계산용 */
   transitMin: number;
   rides: RideRecord[];
+  /** 걸은 거리 (m). 대중교통 순간이동·출구 선택은 넣지 않는다 */
+  walkedM: number;
   position: LatLng;
   heading: number; // 바라보는 방향 (도)
   money: number;
@@ -55,6 +57,7 @@ export function createGame(problem: Problem, now: number): GameState {
     problem,
     startedAt: now,
     penaltySec: 0,
+    walkedM: 0,
     transitMin: 0,
     rides: [],
     position: problem.start,
@@ -211,13 +214,15 @@ export function turn(state: GameState, deltaDeg: number): GameState {
 export function walkToward(state: GameState, bearing: number, distanceM: number, now: number): GameState {
   if (state.phase.kind !== 'walking') return state;
   const heading = ((bearing % 360) + 360) % 360;
-  return checkArrival({ ...state, heading, position: offsetPoint(state.position, heading, distanceM) }, now);
+  const position = offsetPoint(state.position, heading, distanceM);
+  return checkArrival({ ...state, heading, position, walkedM: state.walkedM + distanceM }, now);
 }
 
 /** 로드뷰가 실제로 이동한 위치를 반영 */
 export function setPosition(state: GameState, position: LatLng, now: number): GameState {
   if (state.phase.kind !== 'walking') return state;
-  return checkArrival({ ...state, position }, now);
+  const walkedM = state.walkedM + distanceMeters(state.position, position);
+  return checkArrival({ ...state, position, walkedM }, now);
 }
 
 export function setHeading(state: GameState, heading: number, now = Date.now()): GameState {
@@ -294,6 +299,26 @@ function checkTimeout(state: GameState, now: number): GameState {
   if (remainingSeconds(state, now) > 0) return state;
   // 벌점 때문에 제한 시간을 넘긴 경우도 끝나는 시각은 '지금'
   return { ...state, phase: { kind: 'timeout', at: now }, log: [...state.log, { at: now, text: '시간 종료' }] };
+}
+
+/** 끝난 판의 지표 (결과 화면·멀티플레이 순위용) */
+export function finishSummary(state: GameState) {
+  const ph = state.phase;
+  const at = ph.kind === 'arrived' || ph.kind === 'timeout' || ph.kind === 'gave_up' ? ph.at : Date.now();
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  return {
+    arrived: ph.kind === 'arrived',
+    gaveUp: ph.kind === 'gave_up',
+    recordSec: r1(recordSeconds(state, at)),
+    realSec: r1((at - state.startedAt) / 1000),
+    penaltySec: r1(state.penaltySec),
+    remainingM: Math.round(distanceMeters(state.position, state.problem.destination)),
+    money: state.money,
+    fareSpent: state.problem.budget - state.money,
+    rides: state.rides.length,
+    routes: state.rides.map((r) => r.routeName),
+    walkedM: Math.round(state.walkedM),
+  };
 }
 
 /** 포기: 그 자리에서 '도착 못 함'으로 끝낸다 */

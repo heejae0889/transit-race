@@ -14,7 +14,14 @@ export type PlayerResult = {
   arrived: boolean;
   recordSec: number; // 실제 시간 + 대중교통 벌점
   remainingM: number; // 끝났을 때 도착지까지 남은 거리
-  money: number;
+  money: number; // 남은 돈
+  realSec: number; // 실제로 흐른 시간
+  penaltySec: number; // 대중교통 벌점
+  rides: number; // 대중교통 탄 횟수
+  routes: string[]; // 탄 노선 이름 (순서대로)
+  walkedM: number; // 걸은 거리
+  fareSpent: number; // 쓴 돈
+  gaveUp: boolean;
 };
 
 export type RoomRound = { no: number; seed: number; startAt: number };

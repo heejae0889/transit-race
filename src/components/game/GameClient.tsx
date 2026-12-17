@@ -11,6 +11,7 @@ import {
   clearPins,
   createGame,
   exitsOf,
+  finishSummary,
   nearDestination,
   gameMinuteOfDay,
   giveUp,
@@ -38,6 +39,7 @@ import BoardingPanel from './BoardingPanel';
 import Radar from './Radar';
 import type { MapMarker } from './MiniMap';
 import { KAKAO_JS_KEY } from './kakao';
+import MultiResult from './MultiResult';
 
 // 브라우저 전용 라이브러리(카카오 SDK)는 서버 렌더링에서 뺀다
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
@@ -59,7 +61,14 @@ function nearbyMarkers(all: MapMarker[], center: LatLng, radiusM: number, keep?:
   return all.filter((m) => keep?.(m) || distanceMeters(center, m.position) <= radiusM);
 }
 /** 순위표 한 줄 (멀티플레이 결과 화면) */
-export type RankRow = { id: string; name: string; me: boolean; state: 'arrived' | 'dnf' | 'running'; recordSec?: number; remainingM?: number };
+export type RankRow = {
+  id: string;
+  name: string;
+  me: boolean;
+  state: 'arrived' | 'dnf' | 'running';
+  rank?: number; // 끝난 사람만 (달리는 중이면 없음)
+  result?: PlayerResult;
+};
 
 /** 멀티플레이 방에서 한 판: 방장이 정한 문제와 출발 시각으로 모두 같이 시작한다 */
 export type RoomProps = {
@@ -121,12 +130,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
     const ph = state.phase;
     if (ph.kind !== 'arrived' && ph.kind !== 'timeout' && ph.kind !== 'gave_up') return;
     reported.current = true;
-    onFinish({
-      arrived: ph.kind === 'arrived',
-      recordSec: Math.round(recordSeconds(state, ph.at) * 10) / 10,
-      remainingM: Math.round(distanceMeters(state.position, state.problem.destination)),
-      money: state.money,
-    });
+    onFinish(finishSummary(state));
   }, [state, onFinish]);
 
   // 하차·시간 종료 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
@@ -400,7 +404,12 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
       )}
 
       {/* 결과 */}
-      {ended && <ResultModal state={state} onSame={restartSame} onNew={restartNew} room={room} />}
+      {ended &&
+        (room ? (
+          <MultiResult state={state} rows={room.rows} isHost={room.isHost} onNextRound={room.onNextRound} busy={room.nextRoundBusy} />
+        ) : (
+          <ResultModal state={state} onSame={restartSame} onNew={restartNew} />
+        ))}
     </div>
   );
 }
@@ -411,17 +420,7 @@ const fmtClock = (minuteOfDay: number) => {
 };
 
 /** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
-function ResultModal({
-  state,
-  onSame,
-  onNew,
-  room,
-}: {
-  state: GameState;
-  onSame: () => void;
-  onNew: () => void;
-  room?: RoomProps;
-}) {
+function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () => void; onNew: () => void }) {
   if (state.phase.kind !== 'arrived' && state.phase.kind !== 'timeout' && state.phase.kind !== 'gave_up') return null;
   const at = state.phase.at;
   const real = (at - state.startedAt) / 1000;
@@ -445,64 +444,21 @@ function ResultModal({
         대중교통 {state.rides.length}번 · 게임 속 시각 {fmtClock(state.problem.startMinute)} → {fmtClock(gameMinuteOfDay(state, at))}
       </p>
       <p className="mb-4 text-sm text-neutral-300">남은 돈 {state.money.toLocaleString()}원</p>
-      {room && <RoomRanking rows={room.rows} />}
-      <ol className={`mb-4 list-decimal overflow-y-auto pl-5 text-sm text-neutral-300 ${room ? 'max-h-24' : 'max-h-48'}`}>
+      <ol className="mb-4 max-h-48 list-decimal overflow-y-auto pl-5 text-sm text-neutral-300">
         {state.log.map((l, i) => (
           <li key={i}>{l.text}</li>
         ))}
       </ol>
-      {room ? (
-        room.isHost ? (
-          <button
-            onClick={room.onNextRound}
-            disabled={room.nextRoundBusy}
-            className="w-full rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500 disabled:opacity-50"
-          >
-            {room.nextRoundBusy ? '문제를 고르는 중…' : '다음 판 시작'}
-          </button>
-        ) : (
-          <p className="rounded-lg bg-neutral-800 py-3 text-center text-sm text-neutral-300">방장이 다음 판을 시작하면 같이 시작해요</p>
-        )
-      ) : (
-        <div className="flex gap-2">
-          <button onClick={onSame} className="flex-1 rounded-lg bg-neutral-700 py-3 font-semibold hover:bg-neutral-600">
-            같은 문제 다시
-          </button>
-          <button onClick={onNew} className="flex-1 rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
-            새 문제
-          </button>
-        </div>
-      )}
-      {!room && state.problem.seed !== undefined && <p className="mt-2 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
+      <div className="flex gap-2">
+        <button onClick={onSame} className="flex-1 rounded-lg bg-neutral-700 py-3 font-semibold hover:bg-neutral-600">
+          같은 문제 다시
+        </button>
+        <button onClick={onNew} className="flex-1 rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
+          새 문제
+        </button>
+      </div>
+      {state.problem.seed !== undefined && <p className="mt-2 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
     </Modal>
-  );
-}
-
-/** 방 순위표: 도착한 사람(기록순) → 도착 못 한 사람(남은 거리순) → 아직 달리는 사람 */
-function RoomRanking({ rows }: { rows: RankRow[] }) {
-  const fmtM = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${m}m`);
-  return (
-    <div className="mb-4 rounded-xl bg-neutral-800/70 p-3">
-      <p className="mb-2 text-xs text-neutral-400">이번 판 순위</p>
-      <ol className="space-y-1.5 text-sm">
-        {rows.map((r, i) => (
-          <li key={r.id} className={`flex items-center gap-3 ${r.me ? 'font-semibold text-sky-300' : ''}`}>
-            <span className="w-5 text-right tabular-nums text-neutral-500">{r.state === 'running' ? '' : i + 1}</span>
-            <span className="flex-1 truncate">
-              {r.name}
-              {r.me ? ' (나)' : ''}
-            </span>
-            <span className="tabular-nums text-neutral-300">
-              {r.state === 'arrived'
-                ? `${r.recordSec?.toFixed(1)}초`
-                : r.state === 'dnf'
-                  ? `도착 못 함 · ${fmtM(r.remainingM ?? 0)} 남음`
-                  : '달리는 중…'}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
   );
 }
 

@@ -38,14 +38,17 @@ export default function RoomGame({ code }: { code: string }) {
     );
     const byId = new Map(inRound.map((p) => [p.id, p]));
     return [
-      ...ranked.map((f) => ({
-        id: f.playerId,
-        name: byId.get(f.playerId)!.name,
-        me: f.playerId === myId,
-        state: f.arrived ? ('arrived' as const) : ('dnf' as const),
-        recordSec: f.recordSec,
-        remainingM: f.remainingM,
-      })),
+      ...ranked.map((f, i) => {
+        const p = byId.get(f.playerId)!;
+        return {
+          id: p.id,
+          name: p.name,
+          me: p.id === myId,
+          state: f.arrived ? ('arrived' as const) : ('dnf' as const),
+          rank: i + 1,
+          result: p.result!,
+        };
+      }),
       ...inRound.filter((p) => p.result?.roundNo !== round.no).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'running' as const })),
     ];
   }, [snap.players, round, myId]);
@@ -188,7 +191,7 @@ function Lobby({
             <ul className="mt-2 space-y-1 text-white/60">
               {rows.map((r) => (
                 <li key={r.id}>
-                  {r.name} · {r.state === 'running' ? '달리는 중' : r.state === 'arrived' ? `${r.recordSec?.toFixed(1)}초 도착` : '도착 못 함'}
+                  {r.name} · {r.state === 'running' ? '달리는 중' : r.state === 'arrived' ? `${r.result?.recordSec.toFixed(1)}초 도착` : '도착 못 함'}
                 </li>
               ))}
             </ul>

@@ -7,6 +7,7 @@ import {
   chooseExit,
   createGame,
   exitsOf,
+  finishSummary,
   giveUp,
   recordSeconds,
   remainingSeconds,
@@ -116,6 +117,9 @@ describe('engine', () => {
     s = chooseExit(s, FIXTURE, 's-B-x2', T0 + 5000);
     expect(s.phase.kind).toBe('arrived'); // 2번 출구가 도착지 바로 옆
     expect(recordSeconds(s, T0 + 99_000)).toBeCloseTo(7); // 끝난 뒤에는 기록이 고정 (실제 5초 + 벌점 2초)
+    // 걸은 거리는 출발지→A역 출구뿐 (대중교통·출구 선택은 걸은 거리가 아니다)
+    expect(s.walkedM).toBeCloseTo(distanceMeters(PROBLEM.start, exitA.position), 0);
+    expect(finishSummary(s)).toMatchObject({ arrived: true, gaveUp: false, rides: 1, routes: ['1호선'], fareSpent: 1550, penaltySec: 2 });
   });
 
   it('벌점 때문에 제한 시간을 넘으면 바로 시간 종료, 포기하면 도착 못 함', () => {
@@ -133,6 +137,7 @@ describe('engine', () => {
     let s = createGame(PROBLEM, T0);
     s = setHeading(s, 270, T0); // 서쪽을 보고
     s = setPosition(s, offsetPoint(PROBLEM.destination, 270, 15), T0); // 도착지 서쪽 15m (도착지는 동쪽)
+    expect(s.walkedM).toBeGreaterThan(800); // 출발지에서 여기까지 걸은 거리
     expect(s.phase.kind).toBe('walking');
     s = setHeading(s, 80, T0 + 100); // 동쪽(80°)으로 돌아보면
     expect(s.phase.kind).toBe('arrived');
