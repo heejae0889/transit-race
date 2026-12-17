@@ -211,26 +211,39 @@ async function collectSubwayOsm() {
   const pad = 0.004; // 경계 밖 출구도 조금 포함
   const bbox = [REGION.minLat - pad, REGION.minLng - pad, REGION.maxLat + pad, REGION.maxLng + pad].join(',');
   const q = `[out:json][timeout:40];(node["railway"="subway_entrance"](${bbox});node["railway"="station"](${bbox});node["public_transport"="station"](${bbox}););out body;`;
-  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  const servers = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ];
   let body;
-  for (const url of servers) {
-    try {
-      body = await cachedFetch('osmSubway', url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Accept: 'application/json',
-          // Overpass는 User-Agent가 없거나 기본값이면 406/429로 거절한다
-          'User-Agent': 'transit-race-data/0.1 (+https://github.com/heejae0889/transit-race)',
-        },
-        body: 'data=' + encodeURIComponent(q),
-      });
-      break;
-    } catch (e) {
-      console.log(`  ${url} 실패: ${e.message.slice(0, 120)} → 다음 서버 시도`);
+  outer: for (let attempt = 1; attempt <= 3; attempt++) {
+    for (const url of servers) {
+      try {
+        body = await cachedFetch('osmSubway', url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+            // Overpass는 User-Agent가 없거나 기본값이면 406/429로 거절한다
+            'User-Agent': 'transit-race-data/0.1 (+https://github.com/heejae0889/transit-race)',
+          },
+          body: 'data=' + encodeURIComponent(q),
+        });
+        if (Array.isArray(body?.elements) && body.elements.length) break outer;
+        body = undefined;
+      } catch (e) {
+        const short = e.message.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 90);
+        console.log(`  ${new URL(url).host} 실패 (${short})`);
+      }
+    }
+    if (attempt < 3) {
+      console.log(`  서버가 모두 바빠요. ${attempt * 15}초 뒤 다시 시도 (${attempt}/3)`);
+      await sleep(attempt * 15_000);
     }
   }
-  if (!body) throw new Error('OpenStreetMap 서버에 모두 실패했어요. 잠시 뒤 다시 실행해 주세요.');
+  if (!body) return null;
 
   const els = body.elements ?? [];
   const stations = els
@@ -268,6 +281,29 @@ async function collectSubwayOsm() {
   return { stations, exits };
 }
 
+/** 게임 코드에 들어 있는 OSM 역·출구 (네트워크 실패 시 대체) */
+function loadGameOsm() {
+  const src = readFileSync(join('src', 'game', 'data', 'osmSubway.ts'), 'utf8');
+  const stations = [...src.matchAll(/\['([^']+)',\s*([0-9.]+),\s*([0-9.]+)\]/g)].map((m) => ({
+    osmId: null,
+    name: m[1],
+    lat: +m[2],
+    lng: +m[3],
+    kind: 'subway',
+    line: '2',
+  }));
+  const exits = [...src.matchAll(/\['([^']+)',\s*'([0-9-]+)',\s*([0-9.]+),\s*([0-9.]+)\]/g)].map((m) => ({
+    osmId: null,
+    station: m[1],
+    exitNo: m[2],
+    lat: +m[3],
+    lng: +m[4],
+    wheelchair: null,
+  }));
+  console.log(`  역 ${stations.length}개, 출구 ${exits.length}개 (내장본)`);
+  return { stations, exits };
+}
+
 // ---------- 실행 ----------
 const started = Date.now();
 console.log(`서울 데이터 수집: ${REGION.id} (${REGION.minLat}~${REGION.maxLat}, ${REGION.minLng}~${REGION.maxLng})`);
@@ -279,14 +315,21 @@ try {
   console.log('3) 노선별 정류장 순서');
   const busRoutes = await collectRouteStops(routeList);
   console.log('4) 지하철역·출구 (OpenStreetMap)');
-  const subway = await collectSubwayOsm();
+  let subway = await collectSubwayOsm();
+  let subwaySource = '© OpenStreetMap contributors (ODbL)';
+  if (!subway) {
+    console.log('  OpenStreetMap 서버에 연결하지 못해서, 게임에 들어 있는 OSM 출구 데이터(src/game/data/osmSubway.ts)로 대신해요.');
+    console.log('  나중에 다시 실행하면 새로 받아요.');
+    subway = loadGameOsm();
+    subwaySource += ' — 게임 내장본';
+  }
 
   const out = {
     region: REGION,
     generatedAt: new Date().toISOString(),
     sources: {
       bus: '서울특별시_정류소정보조회, 서울특별시_노선정보조회 (공공데이터포털)',
-      subway: '© OpenStreetMap contributors (ODbL)',
+      subway: subwaySource,
     },
     busStops,
     busRoutes,
