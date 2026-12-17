@@ -59,15 +59,18 @@ export async function overpass(cacheName, q) {
           body: 'data=' + encodeURIComponent(q),
           timeoutMs: 25_000,
         });
-        if (Array.isArray(body?.elements) && body.elements.length) return body;
+        if (Array.isArray(body?.elements) && body.elements.length) {
+          console.log(`  ✓ ${new URL(url).host} 에서 받음`);
+          return body;
+        }
       } catch (e) {
-        const msg = e.name === 'TimeoutError' ? '25초 안에 응답 없음' : e.message;
-        const short = msg.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 90);
-        console.log(`  ${new URL(url).host} 실패 (${short})`);
+        // 서버가 바쁜 건 흔한 일이라 짧게만 적고 다음 서버로 넘어간다
+        const why = e.name === 'TimeoutError' ? '응답 없음' : /HTTP (\d+)/.exec(e.message)?.[1] ?? (/JSON이 아닌/.test(e.message) ? '혼잡 안내 페이지' : '연결 실패');
+        console.log(`  · ${new URL(url).host} 바쁨 (${why}) → 다음 서버`);
       }
     }
     if (attempt < 2) {
-      console.log('  서버가 모두 바빠요. 15초 뒤 한 번 더 시도');
+      console.log('  · 서버가 모두 바빠요. 15초 뒤 한 번 더 돌아요');
       await sleep(15_000);
     }
   }
