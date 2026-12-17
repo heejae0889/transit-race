@@ -53,6 +53,32 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
     });
   };
 
+  /**
+   * 클릭한 바닥 지점 근처의 로드뷰 사진으로 이동.
+   * 가까운 곳을 누르면 가장 가까운 사진이 지금 서 있는 사진일 수 있어서,
+   * 그럴 땐 같은 방향으로 조금씩 더 나아가며 다음 사진을 찾는다.
+   */
+  const moveToward = (from: LatLng, bearing: number, distance: number) => {
+    const kakao = window.kakao;
+    if (!kakao || !rv.current) return;
+    const currentId = rv.current.getPanoId();
+    const tries = [0, 4, 8, 12, 18];
+    const attempt = (i: number) => {
+      if (i >= tries.length) {
+        setError('그쪽에는 로드뷰가 없어요. 다른 곳을 더블클릭해 보세요.');
+        return;
+      }
+      const d = distance + tries[i];
+      const target = offsetPoint(from, bearing, d);
+      const latlng = new kakao.maps.LatLng(target.lat, target.lng);
+      client.current.getNearestPanoId(latlng, Math.max(8, d * 0.3), (panoId: number | null) => {
+        if (panoId && panoId !== currentId) rv.current.setPanoId(panoId, latlng);
+        else attempt(i + 1);
+      });
+    };
+    attempt(0);
+  };
+
   // 처음 한 번: SDK 로드, 로드뷰 생성
   useEffect(() => {
     let cancelled = false;
@@ -109,8 +135,7 @@ export default function KakaoRoadview({ position, markers, onMoved, onPan }: Pro
       const bearing = clickBearing(vp.pan, fov, x, rect.width);
       const distance = clickGroundDistance(TILT_DOWN_SIGN * (vp.tilt ?? 0), fov, y, rect.width, rect.height);
       const p = rv.current.getPosition();
-      // 클릭한 바닥 지점 근처의 로드뷰 사진으로 이동
-      jumpTo(offsetPoint({ lat: p.getLat(), lng: p.getLng() }, bearing, distance), Math.max(10, distance * 0.35));
+      moveToward({ lat: p.getLat(), lng: p.getLng() }, bearing, distance);
     };
     const blockClick = (e: MouseEvent) => e.stopPropagation();
     node.addEventListener('dblclick', onDbl, true);
