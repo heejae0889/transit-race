@@ -50,7 +50,7 @@ for (const s of data.subwayStations) if (badCoord(s)) add('좌표 이상 (역)',
 for (const e of data.subwayExits) if (badCoord(e)) add('좌표 이상 (출구)', e);
 
 // 2·3. 출구 번호와 거리
-const subwayStations = data.subwayStations.filter((s) => s.kind === 'subway');
+const subwayStations = data.subwayStations; // 수인분당선·신분당선 역은 subway 태그가 없을 수 있어 전부 본다
 const stationByName = new Map();
 for (const s of subwayStations) {
   const key = s.name.replace(/역$/, '');
@@ -94,10 +94,18 @@ for (const [name, exits] of exitsByStation) {
 }
 for (const [name] of stationByName) if (!exitsByStation.has(name)) add('출구 정보가 없는 역', { station: name });
 
+// 미정차(가상) 정류장: 버스가 서지 않는 경로 표시용 지점 — 게임에서 뺀다
+const isVirtual = (s) => !s.arsId || s.arsId === '0' || /미정차|가상/.test(s.name ?? '');
+const virtualCount = data.busStops.filter(isVirtual).length;
+// 서울 노선유형: 1 공항, 2 마을, 3 간선, 4 지선, 5 순환, 6 광역, 7 인천, 8 경기, 9 폐지, 0 공용
+const CITY_TYPES = new Set([2, 3, 4, 5]);
+const isReservation = (r) => /예약/.test(r.name ?? '');
+const inRegion = (p) => p.lat >= region.minLat && p.lat <= region.maxLat && p.lng >= region.minLng && p.lng <= region.maxLng;
+
 // 4. 같은 정류장 번호, 다른 위치
 const byArs = new Map();
 for (const s of data.busStops) {
-  if (!s.arsId) continue;
+  if (isVirtual(s)) continue;
   if (!byArs.has(s.arsId)) byArs.set(s.arsId, []);
   byArs.get(s.arsId).push(s);
 }
@@ -114,7 +122,11 @@ for (const r of data.busRoutes) {
     add('정류장 순서가 비어 있는 노선', { route: r.name, id: r.id });
     continue;
   }
-  if (!(r.headwayMin > 0 && r.headwayMin <= 120)) add('배차간격 이상', { route: r.name, headwayMin: r.headwayMin });
+  if (isReservation(r)) {
+    add('참고: 예약 노선 (게임에서 제외)', { route: r.name });
+    continue;
+  }
+  if (!(r.headwayMin > 0 && r.headwayMin <= 120)) add('배차간격 없음·이상', { route: r.name, type: r.routeType, headwayMin: r.headwayMin });
   const seqs = r.stops.map((s) => s.seq);
   for (let i = 1; i < seqs.length; i++) {
     if (seqs[i] === seqs[i - 1]) add('정류장 순번 중복', { route: r.name, seq: seqs[i] });
@@ -125,8 +137,11 @@ for (const r of data.busRoutes) {
     const b = r.stops[i];
     const d = distM(a, b);
     totalSegments++;
+    if (isVirtual(a) || isVirtual(b)) continue;
     if (d < 40 && a.stationId !== b.stationId) add('정류장 사이가 너무 짧음 (<40m)', { route: r.name, from: a.name, to: b.name, distM: Math.round(d) });
-    if (d > 2500) add('정류장 사이가 너무 김 (>2.5km)', { route: r.name, from: a.name, to: b.name, distM: Math.round(d) });
+    // 시내버스(마을·간선·지선·순환)가 강남 안에서 1.5km 넘게 안 서는 건 이상하다. 광역·경기·공항 버스는 원래 멀다
+    if (d > 1500 && CITY_TYPES.has(r.routeType) && (inRegion(a) || inRegion(b)))
+      add('시내버스 정류장 사이가 너무 김 (강남 안, >1.5km)', { route: r.name, from: a.name, to: b.name, distM: Math.round(d) });
   }
 }
 
@@ -150,7 +165,7 @@ if (existsSync(gameFile)) {
 // ---------- 요약 ----------
 const avgHeadway = data.busRoutes.filter((r) => r.headwayMin > 0).reduce((s, r, _, a) => s + r.headwayMin / a.length, 0);
 console.log(`검사: ${file}  (만든 시각 ${data.generatedAt})`);
-console.log(`  버스정류장 ${data.busStops.length} · 버스노선 ${data.busRoutes.length} (구간 ${totalSegments}, 평균 배차 ${avgHeadway.toFixed(1)}분)`);
+console.log(`  버스정류장 ${data.busStops.length} (미정차 ${virtualCount}) · 버스노선 ${data.busRoutes.length} (구간 ${totalSegments}, 평균 배차 ${avgHeadway.toFixed(1)}분)`);
 console.log(`  지하철역 ${subwayStations.length} · 출구 ${data.subwayExits.length}`);
 console.log(`  역별 출구: ${exitSummary.join(' / ') || '없음'}`);
 if (compared) console.log(`  게임 속 출구 ${compared}개와 비교함`);
@@ -165,7 +180,7 @@ else {
       .slice(0, 2)
       .map((x) => JSON.stringify(x, (key, v) => (['lat', 'lng'].includes(key) ? undefined : v)))
       .join(' ');
-    console.log(`  - ${k}: ${list.length}  ${ex}`);
+    console.log(`  ${k.startsWith('참고') ? '·' : '-'} ${k}: ${list.length}  ${ex}`);
   }
 }
 const reportFile = join(dirname(file), 'check-report.json');
