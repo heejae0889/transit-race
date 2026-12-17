@@ -7,7 +7,9 @@
 //   - 출처 규칙(scripts/sources/<bus.source>)으로 노선을 거르고 요금 종류를 정한다
 //   - 버스가 서지 않는 가상 정류장은 뺀다
 //   - 노선은 기점→회차→기점 한 줄이므로 한 방향(oneWay)으로만 탄다
-//   - 게임 범위(지역 + gamePadDeg) 밖으로 나가면 노선을 끊고, 다시 들어오면 새 구간으로 만든다
+//   - 서울 노선 목록은 기점을 처음에만 적으므로, 끝에서 기점으로 돌아가는 구간을 붙인다
+//   - 게임 범위(지역 + gamePadDeg) 밖으로 잠깐(3km 이내) 나갔다 들어오면 이어서 한 구간으로 보고,
+//     더 멀리 나가면 노선을 끊는다
 //   - 소요 시간은 API에 없어서 "정류장 사이 거리 × 1.25(도로 우회) ÷ 평균 속도 + 정차 시간"으로 추정한다
 // 지하철
 //   - OSM 노선 관계의 역 순서를 쓴다. 지역 안 구간이 같은 운행 계통(종점만 다름)은 하나로 친다
@@ -45,9 +47,13 @@ for (const r of data.busRoutes) {
     continue;
   }
   const { mode, color } = rule;
+  // 끝 정류장 → 기점으로 돌아가는 구간 (기점이 2km 안에 있을 때만: 편도 노선은 그대로)
+  const seq = [...r.stops];
+  if (seq.length > 2 && seq[0].stationId !== seq[seq.length - 1].stationId && distM(seq[0], seq[seq.length - 1]) < 2000) seq.push(seq[0]);
   // 노선 위 누적 거리 (가상 정류장 포함)
   const cum = [0];
-  for (let i = 1; i < r.stops.length; i++) cum.push(cum[i - 1] + distM(r.stops[i - 1], r.stops[i]));
+  for (let i = 1; i < seq.length; i++) cum.push(cum[i - 1] + distM(seq[i - 1], seq[i]));
+  const MAX_OUTSIDE_M = 3000;
 
   let run = [];
   let part = 0;
@@ -60,7 +66,7 @@ for (const r of data.busRoutes) {
         segKm.push(r1(km));
         segMin.push(r1((km / BUS_KMH[mode]) * 60 + DWELL_MIN));
       }
-      const ss = run.map((i) => r.stops[i]);
+      const ss = run.map((i) => seq[i]);
       routes.push({
         id: `bus-${r.id}-${part++}`,
         mode,
@@ -77,13 +83,15 @@ for (const r of data.busRoutes) {
     }
     run = [];
   };
-  r.stops.forEach((s, i) => {
+  seq.forEach((s, i) => {
     if (bus.isVirtualStop(s)) return;
-    if (!inGame(s)) return flush();
+    if (!inGame(s)) return; // 범위 밖: 다시 들어올 때 거리로 이을지 정한다
+    // 마지막으로 넣은 정류장에서 범위 밖을 너무 오래 돌아 왔으면 끊는다
+    if (run.length && cum[i] - cum[run[run.length - 1]] > MAX_OUTSIDE_M && seq.slice(run[run.length - 1] + 1, i).some((x) => !inGame(x))) flush();
     const id = `b-${s.stationId}`;
     if (!stops.has(id)) stops.set(id, { id, kind: 'bus_stop', name: s.name, arsId: s.arsId, position: { lat: r6(s.lat), lng: r6(s.lng) } });
     // 같은 정류장이 연달아 나오면(회차 등) 한 번만
-    if (run.length && r.stops[run[run.length - 1]].stationId === s.stationId) return;
+    if (run.length && seq[run[run.length - 1]].stationId === s.stationId) return;
     run.push(i);
   });
   flush();
