@@ -107,7 +107,10 @@ function KakaoRoadview({ position, markers, onMoved, onPan }: Props) {
         });
         observer.observe(el.current, { childList: true, subtree: true });
         observerRef.current = observer;
-        kakao.maps.event.addListener(rv.current, 'init', () => setReady(true));
+        kakao.maps.event.addListener(rv.current, 'init', () => {
+          setReady(true);
+          cb.current.onPan(rv.current.getViewpoint().pan); // 처음 바라보는 방향도 지도에 반영
+        });
         kakao.maps.event.addListener(rv.current, 'position_changed', () => {
           const p = rv.current.getPosition();
           setError(null);

@@ -118,9 +118,10 @@ export default function GameClient() {
     () => (pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, kind: 'pin' as const })),
     [pins],
   );
+  const heading = state?.heading ?? 0;
   const phoneMarkers: MapMarker[] = useMemo(
-    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me' }],
-    [pinMarkers, position],
+    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position, kind: 'me', heading }],
+    [pinMarkers, position, heading],
   );
 
   // 나침반·로드뷰에 띄울 표시 (핑이 바뀔 때만 새로 만든다)

@@ -13,7 +13,25 @@ export type MapMarker = {
   position: LatLng;
   kind: 'me' | 'opponent' | 'destination' | 'pin' | 'subway' | 'bus';
   label?: string;
+  /** 바라보는 방향 (도, 0 = 북). 있으면 내 위치 점에 부채꼴 시야를 그린다 */
+  heading?: number;
 };
+
+/** 내 위치 점 + 바라보는 방향 부채꼴 (지도 앱처럼). 마커 회전으로 방향을 맞춘다 */
+function headingElement(): HTMLDivElement {
+  const root = document.createElement('div');
+  root.style.cssText = 'position:relative;width:64px;height:64px;pointer-events:none';
+  const beam = document.createElement('div');
+  beam.style.cssText =
+    'position:absolute;inset:0;border-radius:50%;' +
+    'background:conic-gradient(from -32deg, rgba(14,165,233,.55) 0deg 64deg, transparent 64deg 360deg);' +
+    '-webkit-mask-image:radial-gradient(circle, #000 20%, transparent 72%);mask-image:radial-gradient(circle, #000 20%, transparent 72%)';
+  const dot = document.createElement('div');
+  dot.style.cssText =
+    'position:absolute;left:24px;top:24px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;background:#0ea5e9;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)';
+  root.append(beam, dot);
+  return root;
+}
 
 type Props = {
   center: LatLng;
@@ -108,13 +126,21 @@ export default function MiniMap({ center, markers, line, follow = true, zoom = 1
       seen.add(mk.id);
       let marker = refs.get(mk.id);
       if (!marker) {
-        const node = document.createElement('div');
-        node.style.cssText = MARKER_STYLE[mk.kind];
+        let node: HTMLDivElement;
+        if (mk.heading !== undefined) {
+          node = headingElement();
+        } else {
+          node = document.createElement('div');
+          node.style.cssText = MARKER_STYLE[mk.kind];
+        }
         if (mk.label) node.title = mk.label;
-        marker = new Marker({ element: node }).setLngLat([mk.position.lng, mk.position.lat]).addTo(m);
+        marker = new Marker({ element: node, rotationAlignment: 'map', rotation: mk.heading ?? 0 })
+          .setLngLat([mk.position.lng, mk.position.lat])
+          .addTo(m);
         refs.set(mk.id, marker);
       } else {
         marker.setLngLat([mk.position.lng, mk.position.lat]);
+        if (mk.heading !== undefined) marker.setRotation(mk.heading);
       }
     }
     refs.forEach((marker, id) => {
