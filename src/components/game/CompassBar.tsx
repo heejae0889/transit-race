@@ -20,7 +20,7 @@ const TICKS = [
 
 const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`);
 
-/** 얇은 한 줄 나침반: 방위 글자와 도착지·핑 표시를 같은 줄에 */
+/** 얇은 한 줄 나침반: 방위 글자와 같은 줄에 거리만 표시. 도착지(노랑)·핑(보라)은 색으로 구분 */
 export default function CompassBar({ position, heading, targets }: Props) {
   return (
     <div className="relative mx-auto h-7 w-[min(640px,70vw)] overflow-hidden rounded-b-md bg-black/50 backdrop-blur">
@@ -43,6 +43,7 @@ export default function CompassBar({ position, heading, targets }: Props) {
         return (
           <span
             key={t.id}
+            title={t.label}
             className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded px-1 text-[11px] font-bold"
             style={{
               left: `${(0.06 + c.x * 0.88) * 100}%`,
@@ -51,7 +52,7 @@ export default function CompassBar({ position, heading, targets }: Props) {
               opacity: c.inView ? 1 : 0.55,
             }}
           >
-            ◆ {t.label} {fmt(c.distance)}
+            {fmt(c.distance)}
           </span>
         );
       })}
