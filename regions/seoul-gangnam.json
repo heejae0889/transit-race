@@ -1,11 +1,22 @@
 {
   "id": "seoul-gangnam",
-  "name": "강남",
-  "description": "교대~삼성 2호선 축과 그 주변",
-  "bbox": { "minLat": 37.49, "maxLat": 37.512, "minLng": 127.01, "maxLng": 127.066 },
+  "name": "강남구",
+  "description": "강남구 전체 (OSM 행정경계 relation 2410520의 사각 범위: 압구정~세곡, 신사~수서). 사각형이라 서초·송파 일부도 들어간다",
+  "bbox": {
+    "minLat": 37.4565,
+    "maxLat": 37.54,
+    "minLng": 127.0084,
+    "maxLng": 127.123
+  },
   "gamePadDeg": 0.006,
   "stationPadDeg": 0.009,
-  "bus": { "source": "seoul", "gridStepM": 600, "searchRadiusM": 450 },
-  "subway": { "source": "osm" },
+  "bus": {
+    "source": "seoul",
+    "gridStepM": 600,
+    "searchRadiusM": 450
+  },
+  "subway": {
+    "source": "osm"
+  },
   "fares": "capital"
 }
