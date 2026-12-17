@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Map as MapLibreMap, Marker, Popup, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
+import { LngLatBounds, Map as MapLibreMap, Marker, Popup, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLng } from '@/game/geo';
 
@@ -108,6 +108,7 @@ export default function MiniMap({
   const markerRefs = useRef<globalThis.Map<string, Marker>>(new globalThis.Map());
   const loaded = useRef(false);
   const pickRef = useRef(onPick);
+  const followRef = useRef(follow);
 
   useEffect(() => {
     pickRef.current = onPick;
@@ -230,6 +231,12 @@ export default function MiniMap({
     };
     if (loaded.current) apply();
     else m.once('load', apply);
+    // 따라가지 않는 지도(탑승 화면)는 노선 전체가 보이게 한 번 맞춘다. 그 뒤로는 사용자가 자유롭게 움직인다
+    if (!followRef.current && line && line.points.length > 1) {
+      const b = new LngLatBounds();
+      line.points.forEach((p) => b.extend([p.lng, p.lat]));
+      m.fitBounds(b, { padding: { top: 80, bottom: 200, left: 80, right: 80 }, maxZoom: 16, duration: 0 });
+    }
   }, [line]);
 
   return <div ref={el} className="h-full w-full" />;

@@ -11,6 +11,7 @@ import {
   clearPins,
   createGame,
   exitsOf,
+  nearDestination,
   orderedStops,
   ridePosition,
   setHeading,
@@ -237,6 +238,13 @@ export default function GameClient() {
         </div>
       )}
 
+      {/* 도착지 근처: 바라보면 끝난다는 안내 */}
+      {nearDestination(state) && (
+        <div className="pointer-events-none absolute left-1/2 top-10 z-20 -translate-x-1/2 rounded-full bg-black/70 px-4 py-1.5 text-sm text-yellow-300 backdrop-blur">
+          도착지 근처예요 · 도착지 쪽을 바라보세요
+        </div>
+      )}
+
       {/* 왼쪽 아래: GTA식 미니맵 + 남은 시간·돈 */}
       <div className="absolute bottom-4 left-4 z-20">
         {!ride ? (
@@ -354,7 +362,8 @@ const RideView = memo(function RideView({
   );
   return (
     <div className="absolute inset-0">
-      <MiniMap center={pos} markers={markers} line={line} zoom={14} />
+      {/* 내 위치를 따라가지 않는다: 처음에 노선 전체를 보여 주고, 그 뒤로는 끌거나 확대해서 자유롭게 본다 */}
+      <MiniMap center={pos} markers={markers} line={line} zoom={14} follow={false} />
       <div className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-xl bg-black/75 px-5 py-4 text-center backdrop-blur">
         <p className="text-sm text-neutral-300">{now < ride.waitEndAt ? '기다리는 중' : '이동 중'}</p>
         <p className="text-2xl font-bold">{Math.max(0, (ride.arriveAt - now) / 1000).toFixed(1)}초</p>

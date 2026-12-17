@@ -37,3 +37,25 @@ body {
   border-top-color: rgba(0, 0, 0, 0.85) !important;
   border-bottom-color: rgba(0, 0, 0, 0.85) !important;
 }
+
+/* 스크롤바: 둥글고 얇게, 배경 없이 (탑승 카드·결과 목록 등) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.5);
+}

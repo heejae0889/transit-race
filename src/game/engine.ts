@@ -4,7 +4,7 @@
 import { computeRatio, toGameSeconds, toRealMinutes, walkStepMeters } from './clock';
 import { TransitFareCard } from './fares';
 import { distanceMeters, offsetPoint, type LatLng } from './geo';
-import { BOARDING_RADIUS_M, MAX_PINS, hasArrived } from './rules';
+import { BOARDING_RADIUS_M, MAX_PINS, hasArrived, isFacing } from './rules';
 import type { DataRoute, DataStop, Problem, TransitData } from './sampleData';
 
 export type Ride = {
@@ -191,8 +191,13 @@ export function setPosition(state: GameState, position: LatLng, now: number): Ga
   return checkArrival({ ...state, position }, now);
 }
 
-export function setHeading(state: GameState, heading: number): GameState {
-  return { ...state, heading };
+export function setHeading(state: GameState, heading: number, now = Date.now()): GameState {
+  return checkArrival({ ...state, heading }, now);
+}
+
+/** 도착지 근처인데 아직 바라보지 않은 상태 (화면 안내용) */
+export function nearDestination(state: GameState): boolean {
+  return state.phase.kind === 'walking' && hasArrived(state.position, state.problem.destination);
 }
 
 export function addPin(state: GameState, pin: LatLng): GameState {
@@ -316,8 +321,10 @@ export function chooseExit(state: GameState, data: TransitData, exitId: string, 
   );
 }
 
+/** 도착: 도착지 근처(ARRIVAL_RADIUS_M)에서 도착지 쪽을 바라보면 끝난다 */
 function checkArrival(state: GameState, now: number): GameState {
-  if (state.phase.kind === 'walking' && hasArrived(state.position, state.problem.destination)) {
+  const dest = state.problem.destination;
+  if (state.phase.kind === 'walking' && hasArrived(state.position, dest) && isFacing(state.position, state.heading, dest)) {
     return { ...state, phase: { kind: 'arrived', at: now }, log: [...state.log, { at: now, text: '도착!' }] };
   }
   return state;

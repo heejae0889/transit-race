@@ -8,6 +8,7 @@ import {
   exitsOf,
   ridePosition,
   tick,
+  setHeading,
   setPosition,
   transferOptions,
   turn,
@@ -104,6 +105,15 @@ describe('engine', () => {
     expect(exits).toHaveLength(2);
     s = chooseExit(s, FIXTURE, 's-B-x2', T0 + 5000);
     expect(s.phase.kind).toBe('arrived'); // 2번 출구가 도착지 바로 옆
+  });
+
+  it('도착지 근처에 와도, 도착지 쪽을 바라봐야 끝난다', () => {
+    let s = createGame(PROBLEM, T0);
+    s = setHeading(s, 270, T0); // 서쪽을 보고
+    s = setPosition(s, offsetPoint(PROBLEM.destination, 270, 15), T0); // 도착지 서쪽 15m (도착지는 동쪽)
+    expect(s.phase.kind).toBe('walking');
+    s = setHeading(s, 80, T0 + 100); // 동쪽(80°)으로 돌아보면
+    expect(s.phase.kind).toBe('arrived');
   });
 
   it('돈이 부족하면 탈 수 없고 카드 상태도 그대로다', () => {
