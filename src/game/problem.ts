@@ -4,7 +4,7 @@
 // 이웃한 정류장은 대부분 같은 도로 위에 있어서, 건물 안이나 로드뷰가 없는 곳에 떨어질 일이 적다.
 // (화면에서는 카카오 로드뷰로 한 번 더 확인하고, 사진이 없으면 다음 seed로 다시 뽑는다)
 
-import { distanceMeters, type LatLng } from './geo';
+import { distanceMeters, inPolygon, type LatLng } from './geo';
 import type { DataStop, Problem, TransitData } from './sampleData';
 
 export const PROBLEM_RULES = {
@@ -38,15 +38,18 @@ export function rng(seed: number) {
 export const randomSeed = () => Math.floor(Math.random() * 1_000_000_000);
 
 type Region = { minLat: number; maxLat: number; minLng: number; maxLng: number };
+/** 실제 경계선 [경도, 위도] 목록. 있으면 출발지·도착지를 이 안에서만 고른다 */
+type Area = { polygon: [number, number][] } | null | undefined;
 type Segment = { a: LatLng; b: LatLng };
 
 const segmentCache = new WeakMap<TransitData, Segment[]>();
 /** 지역 안의 시내·마을버스 정류장 사이 구간 (도로 위라고 볼 수 있는 곳) */
-function roadSegments(data: TransitData, region: Region): Segment[] {
+function roadSegments(data: TransitData, region: Region, area: Area): Segment[] {
   let segs = segmentCache.get(data);
   if (segs) return segs;
   const stops = new Map(data.stops.map((s) => [s.id, s]));
-  const inside = (p: LatLng) => p.lat >= region.minLat && p.lat <= region.maxLat && p.lng >= region.minLng && p.lng <= region.maxLng;
+  const inside = (p: LatLng) =>
+    p.lat >= region.minLat && p.lat <= region.maxLat && p.lng >= region.minLng && p.lng <= region.maxLng && (!area || inPolygon(p, area.polygon));
   const seen = new Set<string>();
   segs = [];
   for (const r of data.routes) {
@@ -88,18 +91,25 @@ export function placeName(data: TransitData, p: LatLng): string {
   return best ? `${best.name.split('.')[0]} 근처` : '도착지';
 }
 
-export function generateProblem(data: TransitData, region: Region, seed: number): Problem {
+export function generateProblem(data: TransitData, region: Region, seed: number, area?: Area): Problem {
   const rand = rng(seed);
-  const segs = roadSegments(data, region);
+  const segs = roadSegments(data, region, area);
   if (segs.length < 2) throw new Error('문제를 만들 도로 구간이 부족해요');
-  const pick = () => segs[Math.floor(rand() * segs.length)];
+  // 두 정류장이 경계 안이어도 그 사이 도로가 경계 밖을 지날 수 있어서, 뽑은 점도 한 번 더 확인한다
+  const pickPoint = () => {
+    for (let i = 0; i < 50; i++) {
+      const p = pointOn(segs[Math.floor(rand() * segs.length)], rand);
+      if (!area || inPolygon(p, area.polygon)) return p;
+    }
+    return pointOn(segs[0], rand);
+  };
 
-  const start = pointOn(pick(), rand);
-  let destination = pointOn(pick(), rand);
+  const start = pickPoint();
+  let destination = pickPoint();
   for (let i = 0; i < 500; i++) {
     const d = distanceMeters(start, destination);
     if (d >= PROBLEM_RULES.minDistanceM && d <= PROBLEM_RULES.maxDistanceM) break;
-    destination = pointOn(pick(), rand);
+    destination = pickPoint();
   }
   const km = distanceMeters(start, destination) / 1000;
   const R = PROBLEM_RULES;

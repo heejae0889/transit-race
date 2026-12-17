@@ -55,7 +55,7 @@ function seedFromUrl(): number {
   return Number.isInteger(v) && v >= 0 ? v : randomSeed();
 }
 function makeProblem(seed: number): Problem {
-  const p = generateProblem(data, data.region, seed);
+  const p = generateProblem(data, data.region, seed, data.area);
   const at = devStart();
   return at ? { ...p, start: at } : p;
 }

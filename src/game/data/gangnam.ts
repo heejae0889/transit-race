@@ -11,5 +11,6 @@ export const GANGNAM_DATA = raw as unknown as TransitData & {
   regionId: string;
   regionName: string;
   region: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  area: { name: string; polygon: [number, number][] } | null;
   fares: string;
 };

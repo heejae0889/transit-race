@@ -67,3 +67,14 @@ export function compassMarker(
   const clamped = Math.max(-half, Math.min(half, relative));
   return { relative, x: (clamped + half) / fovDeg, inView, distance: distanceMeters(from, target) };
 }
+
+/** 다각형(꼭짓점 [경도, 위도] 목록) 안에 점이 있는지 (반직선 교차 수 세기) */
+export function inPolygon(p: LatLng, polygon: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    if (yi > p.lat !== yj > p.lat && p.lng < ((xj - xi) * (p.lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}

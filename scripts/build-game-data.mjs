@@ -209,6 +209,7 @@ const out = {
   regionId: region.id,
   regionName: region.name,
   region: region.bbox,
+  area: region.area ?? null,
   fares: region.fares,
   sources: { ...data.sources, times: '소요 시간은 거리 기반 추정값' },
   stops: [...stationStops, ...exitStops, ...stops.values()],
