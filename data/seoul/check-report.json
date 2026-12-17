@@ -1,0 +1,290 @@
+{
+ "checkedAt": "2026-12-17T16:52:05.450Z",
+ "file": "data/seoul/gangnam.json",
+ "issues": {
+  "출구 번호 빠짐": [
+   {
+    "station": "신사",
+    "missing": [
+     "1",
+     "2"
+    ]
+   }
+  ],
+  "출구는 있는데 역이 없음": [
+   {
+    "station": "삼성(무역센터)"
+   }
+  ],
+  "출구 정보가 없는 역": [
+   {
+    "station": "삼성"
+   },
+   {
+    "station": "학여울"
+   }
+  ],
+  "참고: 예약 노선 (게임에서 제외)": [
+   {
+    "route": "M4455(예약)용인"
+   },
+   {
+    "route": "8501(예약)화성"
+   },
+   {
+    "route": "1550(예약)용인"
+   },
+   {
+    "route": "1570(예약)용인"
+   },
+   {
+    "route": "3002예약수원"
+   },
+   {
+    "route": "3007예약수원"
+   },
+   {
+    "route": "4403(예약)화성"
+   },
+   {
+    "route": "5001(예약)용인"
+   },
+   {
+    "route": "5001-1(예약)용인"
+   },
+   {
+    "route": "5401(예약)평택"
+   },
+   {
+    "route": "M4403(예약)화성"
+   },
+   {
+    "route": "M4434(예약)화성"
+   },
+   {
+    "route": "M5422(예약)수원"
+   },
+   {
+    "route": "1550-1(예약)오산"
+   },
+   {
+    "route": "5002(예약)용인"
+   },
+   {
+    "route": "5006(예약)용인"
+   },
+   {
+    "route": "6001(예약)화성"
+   },
+   {
+    "route": "6002(예약)화성"
+   },
+   {
+    "route": "1241(예약)용인"
+   },
+   {
+    "route": "M7412(예약)고양"
+   },
+   {
+    "route": "5003(예약)용인"
+   },
+   {
+    "route": "M4448(예약)화성"
+   },
+   {
+    "route": "M6427(예약)김포"
+   },
+   {
+    "route": "3000(예약)수원"
+   },
+   {
+    "route": "3003예약수원"
+   },
+   {
+    "route": "M5443(예약)수원"
+   },
+   {
+    "route": "5100예약수원"
+   }
+  ],
+  "배차간격 없음·이상": [
+   {
+    "route": "3100N포천",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "5001B용인",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "P9201(출근)용인",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "M4449화성",
+    "type": 8,
+    "headwayMin": 160
+   },
+   {
+    "route": "1101N용인",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "1552오산",
+    "type": 8,
+    "headwayMin": 180
+   },
+   {
+    "route": "6002-1화성",
+    "type": 8,
+    "headwayMin": 330
+   },
+   {
+    "route": "P9201(퇴근)용인",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "2000-1남양주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "1311B광주",
+    "type": 8,
+    "headwayMin": 220
+   },
+   {
+    "route": "3008수원",
+    "type": 8,
+    "headwayMin": 165
+   },
+   {
+    "route": "3100N안산",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "6427김포",
+    "type": 8,
+    "headwayMin": 240
+   },
+   {
+    "route": "이음2",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "M6461인천",
+    "type": 7,
+    "headwayMin": 150
+   },
+   {
+    "route": "새벽A741",
+    "type": 3,
+    "headwayMin": 0
+   },
+   {
+    "route": "P9601(출근)양주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "P9602(출근)양주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "8001남양주",
+    "type": 8,
+    "headwayMin": 150
+   },
+   {
+    "route": "P9601(퇴근)양주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "P9602(퇴근)양주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "5001-1(급행)용인",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "5001-1(급행하행)용인",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "1200-1남양주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "1330-2가평",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "1330-3가평",
+    "type": 8,
+    "headwayMin": 320
+   },
+   {
+    "route": "1330-44가평",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "1330-4가평",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "2000-1양평",
+    "type": 8,
+    "headwayMin": 360
+   },
+   {
+    "route": "500-2N광주",
+    "type": 8,
+    "headwayMin": 0
+   },
+   {
+    "route": "새벽A148",
+    "type": 3,
+    "headwayMin": 0
+   }
+  ],
+  "정류장 사이가 너무 짧음 (<40m)": [
+   {
+    "route": "N37",
+    "from": "진관공영차고지",
+    "to": "진관공영차고지",
+    "distM": 37
+   }
+  ],
+  "시내버스 정류장 사이가 너무 김 (강남 안, >1.5km)": [
+   {
+    "route": "새벽A741",
+    "from": "신분당선강남역",
+    "to": "양재역.서초문화예술회관",
+    "distM": 1609
+   },
+   {
+    "route": "새벽A741",
+    "from": "양재역.서초문화예술회관",
+    "to": "신분당선강남역",
+    "distM": 1604
+   }
+  ]
+ }
+}
