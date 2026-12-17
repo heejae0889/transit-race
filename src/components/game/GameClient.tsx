@@ -17,8 +17,7 @@ import {
   setHeading,
   setPosition,
   tick,
-  turn,
-  walkForward,
+  walkToward,
   type BoardingOption,
   type GameState,
 } from '@/game/engine';
@@ -40,7 +39,6 @@ const problem = SAMPLE_PROBLEM;
 export default function GameClient() {
   const [state, setState] = useState<GameState | null>(null);
   const [now, setNow] = useState(0);
-  const [stepSignal, setStepSignal] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatLine[]>([
     { id: 0, from: 'system', text: '상대와 연결되면 여기서 채팅해요. (실시간 대전은 다음 단계)' },
@@ -68,25 +66,6 @@ export default function GameClient() {
     }, 100);
     return () => clearInterval(id);
   }, []);
-
-  // 키보드
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!state || state.phase.kind !== 'walking') return;
-      const k = e.key.toLowerCase();
-      if (k === 'w' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (useKakao) setStepSignal((n) => n + 1);
-        else setState((s) => (s ? walkForward(s, Date.now()) : s));
-      } else if (!useKakao && (k === 'a' || e.key === 'ArrowLeft')) {
-        setState((s) => (s ? turn(s, -30) : s));
-      } else if (!useKakao && (k === 'd' || e.key === 'ArrowRight')) {
-        setState((s) => (s ? turn(s, 30) : s));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [state, useKakao]);
 
   const options = useMemo(
     () => (state && state.phase.kind === 'walking' ? boardingOptions(state.position, data) : []),
@@ -161,7 +140,6 @@ export default function GameClient() {
           <KakaoRoadview
             position={state.position}
             stepMeters={stepMeters}
-            stepSignal={stepSignal}
             markers={roadviewMarkers}
             onMoved={onMoved}
             onPan={onPan}
@@ -172,12 +150,14 @@ export default function GameClient() {
             heading={state.heading}
             destination={problem.destination}
             stepMeters={stepMeters}
+            onMove={(bearing) => setState((s) => (s ? walkToward(s, bearing, Date.now()) : s))}
+            onLook={(h) => setState((s) => (s ? setHeading(s, h) : s))}
           />
         )}
       </div>
 
       {/* 위쪽: 상태 바 + 나침반 */}
-      <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2 pr-[380px]">
+      <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex flex-col items-center gap-2">
         <div className="pointer-events-auto flex items-center gap-4 rounded-lg bg-black/60 px-4 py-2 text-sm backdrop-blur">
           <span className="font-semibold">{gameClockLabel(problem.startMinute, elapsed, state.ratio)}</span>
           <span>남은 시간 {Math.floor(remaining / 60)}:{String(Math.floor(remaining % 60)).padStart(2, '0')}</span>
@@ -198,32 +178,15 @@ export default function GameClient() {
         </div>
       )}
 
-      {/* 걷기 버튼 (로드뷰) */}
+      {/* 이동 안내 */}
       {state.phase.kind === 'walking' && (
-        <div className="absolute bottom-6 left-6 z-10 flex gap-2">
-          {!useKakao && (
-            <button onClick={() => setState((s) => (s ? turn(s, -30) : s))} className="rounded-lg bg-black/70 px-4 py-3 hover:bg-black">
-              ←
-            </button>
-          )}
-          <button
-            onClick={() =>
-              useKakao ? setStepSignal((n) => n + 1) : setState((s) => (s ? walkForward(s, Date.now()) : s))
-            }
-            className="rounded-lg bg-sky-600 px-6 py-3 font-semibold hover:bg-sky-500"
-          >
-            앞으로 {Math.round(stepMeters)}m (W)
-          </button>
-          {!useKakao && (
-            <button onClick={() => setState((s) => (s ? turn(s, 30) : s))} className="rounded-lg bg-black/70 px-4 py-3 hover:bg-black">
-              →
-            </button>
-          )}
+        <div className="pointer-events-none absolute bottom-6 left-6 z-10 rounded-lg bg-black/60 px-4 py-2 text-sm">
+          가고 싶은 쪽을 더블클릭하면 {Math.round(stepMeters)}m 이동 · 드래그해서 둘러보기
         </div>
       )}
 
       {/* 오른쪽: 휴대폰 */}
-      <div className="absolute bottom-4 right-4 top-4 z-20 w-[360px]">
+      <div className="absolute bottom-4 right-4 z-20 h-[calc(50vh-1rem)] min-h-[360px] w-[300px]">
         <PhonePanel
           center={shownPosition}
           markers={markers}

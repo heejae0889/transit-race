@@ -139,6 +139,11 @@ export function walkForward(state: GameState, now: number): GameState {
   return checkArrival({ ...state, position: next }, now);
 }
 
+/** 화면을 더블클릭한 방향으로 한 번 이동 (키 없이 테스트할 때) */
+export function walkToward(state: GameState, bearing: number, now: number): GameState {
+  return walkForward({ ...state, heading: ((bearing % 360) + 360) % 360 }, now);
+}
+
 /** 로드뷰가 실제로 이동한 위치를 반영 */
 export function setPosition(state: GameState, position: LatLng, now: number): GameState {
   if (state.phase.kind !== 'walking') return state;

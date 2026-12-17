@@ -41,7 +41,7 @@ export default function PhonePanel(p: Props) {
             <div className="relative min-h-0 flex-1">
               <MiniMap center={p.center} markers={p.markers} onPick={p.onPick} />
               <div className="pointer-events-none absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-[11px]">
-                지도를 눌러 핑 찍기 (최대 2개)
+                더블클릭: 핑 · 확대: 휠/두 손가락
               </div>
               {p.pinCount > 0 && (
                 <button

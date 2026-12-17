@@ -69,6 +69,8 @@ export default function MiniMap({ center, markers, line, follow = true, zoom = 1
       center: [center.lng, center.lat],
       zoom,
       attributionControl: { compact: true },
+      // 더블클릭은 핑 찍기에 쓰므로 확대는 끈다. 확대·축소는 마우스 휠 / 트랙패드 두 손가락 위아래(scrollZoom 기본값)
+      doubleClickZoom: false,
     });
     m.on('load', () => {
       loaded.current = true;
@@ -80,7 +82,7 @@ export default function MiniMap({ center, markers, line, follow = true, zoom = 1
         paint: { 'line-color': ['get', 'color'], 'line-width': 5, 'line-opacity': 0.8 },
       });
     });
-    m.on('click', (e: MapMouseEvent) => pickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
+    m.on('dblclick', (e: MapMouseEvent) => pickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
     map.current = m;
     const refs = markerRefs.current;
     return () => {
