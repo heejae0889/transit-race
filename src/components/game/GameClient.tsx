@@ -2,7 +2,6 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { gameClockLabel } from '@/game/clock';
 import {
   addPin,
   board,
@@ -12,8 +11,9 @@ import {
   createGame,
   exitsOf,
   nearDestination,
-  orderedStops,
-  ridePosition,
+  gameMinuteOfDay,
+  giveUp,
+  recordSeconds,
   setHeading,
   setPosition,
   tick,
@@ -21,7 +21,7 @@ import {
   walkToward,
   type BoardingOption,
   type GameState,
-  type Ride,
+  type RideRecord,
 } from '@/game/engine';
 import { distanceMeters, type LatLng } from '@/game/geo';
 import { isFacing } from '@/game/rules';
@@ -31,13 +31,12 @@ import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
 import BigMap from './BigMap';
 import BoardingPanel from './BoardingPanel';
-import Radar, { Hud } from './Radar';
+import Radar from './Radar';
 import type { MapMarker } from './MiniMap';
 import { KAKAO_JS_KEY } from './kakao';
 
-// 브라우저 전용 라이브러리(카카오 SDK, MapLibre)는 서버 렌더링에서 뺀다
+// 브라우저 전용 라이브러리(카카오 SDK)는 서버 렌더링에서 뺀다
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
-const MiniMap = dynamic(() => import('./MiniMap'), { ssr: false });
 
 const data = GANGNAM_DATA;
 /** 개발 모드에서만: /play?at=위도,경도 로 시작 위치를 바꿔 테스트한다 */
@@ -63,35 +62,26 @@ const cellOf = (p: LatLng) => `${Math.round(p.lat * 2000)}:${Math.round(p.lng * 
 function nearbyMarkers(all: MapMarker[], center: LatLng, radiusM: number, keep?: (m: MapMarker) => boolean) {
   return all.filter((m) => keep?.(m) || distanceMeters(center, m.position) <= radiusM);
 }
-/** 탑승 화면: 역만 */
-const STATION_MARKERS = RADAR_MARKERS_ALL.filter((m) => m.kind === 'subway');
 const DEST_MARKER: MapMarker = {
   id: 'dest',
   position: problem.destination,
   kind: 'destination',
   label: `도착지 · ${problem.destinationName}`,
 };
-const STATIC_MARKERS: MapMarker[] = [...STATION_MARKERS, DEST_MARKER];
 const START_DISTANCE = distanceMeters(problem.start, problem.destination);
-
-/** 일정 간격으로 현재 시각을 돌려준다. 이 훅을 쓰는 작은 컴포넌트만 다시 그려진다. */
-function useNow(intervalMs: number) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return now;
-}
 
 export default function GameClient() {
   // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
   const [state, setState] = useState<GameState | null>(() => createGame(problem, Date.now()));
   const [notice, setNotice] = useState<string | null>(null);
+  const [lastRide, setLastRide] = useState<RideRecord | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const useKakao = Boolean(KAKAO_JS_KEY);
 
-  const start = useCallback(() => setState(createGame(problem, Date.now())), []);
+  const start = useCallback(() => {
+    setLastRide(null);
+    setState(createGame(problem, Date.now()));
+  }, []);
 
   // 하차·시간 종료 처리. tick은 바뀐 게 없으면 같은 상태를 돌려주므로 화면을 다시 그리지 않는다.
   useEffect(() => {
@@ -116,8 +106,10 @@ export default function GameClient() {
     const s = stateRef.current;
     if (!s) return;
     const r = board(s, data, { routeId: o.route.id, direction: o.direction, fromIndex: o.fromIndex, toIndex }, Date.now());
-    if (r.ok) setState(r.state);
-    else setNotice(r.reason);
+    if (r.ok) {
+      setState(r.state);
+      setLastRide(r.ride);
+    } else setNotice(r.reason);
   }, []);
 
   // Tab: 큰 지도 열기/닫기, Esc: 닫기
@@ -132,6 +124,15 @@ export default function GameClient() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!lastRide) return;
+    const id = setTimeout(() => setLastRide(null), 4000);
+    return () => clearTimeout(id);
+  }, [lastRide]);
+  const onGiveUp = useCallback(() => {
+    if (window.confirm('포기할까요? 지금 위치에서 "도착 못 함"으로 끝나요.')) setState((s) => (s ? giveUp(s, Date.now()) : s));
   }, []);
 
   useEffect(() => {
@@ -159,10 +160,6 @@ export default function GameClient() {
     [nearOptions, facingKey],
   );
 
-  const pinMarkers = useMemo(
-    () => (pins ?? []).map((p, i) => ({ id: `pin-${i}`, position: p, kind: 'pin' as const })),
-    [pins],
-  );
   const heading = state?.heading ?? 0;
   // 미니맵: GTA식 흰 화살표 / 큰 지도: 지도 앱식 부채꼴
   // 미니맵: 역·정류장은 지도 마커로, 도착지·핑은 범위 밖이면 테두리에 붙는 표시로 그린다
@@ -210,15 +207,15 @@ export default function GameClient() {
 
   if (!state) return <div className="flex h-screen items-center justify-center bg-black text-white">불러오는 중…</div>;
 
-  const ride = state.phase.kind === 'riding' ? state.phase.ride : null;
+  const ended = state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up';
+  // 남은 시간 막대는 벌점만큼 미리 줄어 있다: 시작 시각을 벌점만큼 앞당겨 넘긴다
+  const timerStart = state.startedAt - state.penaltySec * 1000;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
       {/* 메인 화면: 걷기 = 로드뷰, 탑승 중 = 지도 */}
       <div className="absolute inset-0">
-        {ride ? (
-          <RideView ride={ride} pinMarkers={pinMarkers} ratio={state.ratio} />
-        ) : useKakao ? (
+        {useKakao ? (
           <KakaoRoadview position={state.position} onMoved={onMoved} onPan={onPan} />
         ) : (
           <MockStreetView
@@ -232,7 +229,7 @@ export default function GameClient() {
       </div>
 
       {/* 맨 위: 얇은 나침반 */}
-      {!ride && (
+      {(
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
           <CompassBar position={state.position} heading={state.heading} targets={targets} />
         </div>
@@ -247,32 +244,45 @@ export default function GameClient() {
 
       {/* 왼쪽 아래: GTA식 미니맵 + 남은 시간·돈 */}
       <div className="absolute bottom-4 left-4 z-20">
-        {!ride ? (
-          <Radar
-            position={state.position}
-            heading={state.heading}
-            markers={radarMarkers}
-            targets={radarTargets}
-            progress={progress}
-            timerStart={state.startedAt}
-            timerLimitSec={state.problem.timeLimitSec}
-            timerEnd={state.phase.kind === 'arrived' || state.phase.kind === 'timeout' ? state.phase.at : null}
-            money={state.money}
-            budget={state.problem.budget}
-          />
-        ) : (
-          <div className="w-[290px]">
-            <Hud
-              timerStart={state.startedAt}
-              timerLimitSec={state.problem.timeLimitSec}
-              timerEnd={null}
-              money={state.money}
-              budget={state.problem.budget}
-              progress={progress}
-            />
-          </div>
+        <Radar
+          position={state.position}
+          heading={state.heading}
+          markers={radarMarkers}
+          targets={radarTargets}
+          progress={progress}
+          timerStart={timerStart}
+          timerLimitSec={state.problem.timeLimitSec}
+          timerEnd={ended ? (state.phase as { at: number }).at : null}
+          money={state.money}
+          budget={state.problem.budget}
+        />
+        {state.penaltySec > 0 && (
+          <p className="mt-1 text-[11px] text-white/70 [text-shadow:0_1px_2px_#000]">대중교통 벌점 +{state.penaltySec}초 (남은 시간에 반영됨)</p>
         )}
       </div>
+
+      {/* 오른쪽 위: 포기 */}
+      {!ended && (
+        <button
+          onClick={onGiveUp}
+          className="absolute right-4 top-10 z-20 rounded-full bg-black/50 px-3 py-1 text-xs text-white/70 backdrop-blur hover:bg-black/70 hover:text-white"
+        >
+          포기
+        </button>
+      )}
+
+      {/* 방금 탄 대중교통 */}
+      {lastRide && (
+        <div className="pointer-events-none absolute left-1/2 top-20 z-30 -translate-x-1/2 rounded-xl bg-black/75 px-5 py-3 text-center backdrop-blur">
+          <p className="text-sm font-semibold">
+            {lastRide.routeName} · {lastRide.fromName} → {lastRide.toName}
+          </p>
+          <p className="mt-0.5 text-xs text-white/70">
+            실제로는 대기 {lastRide.waitMin}분 + 이동 {lastRide.rideMin}분 · 요금 {lastRide.fare.toLocaleString()}원 ·{' '}
+            <span className="text-amber-300">벌점 +{lastRide.penaltySec}초</span>
+          </p>
+        </div>
+      )}
 
       {/* 아래 가운데: 정류장·역 근처에서 탑승 카드 */}
       {state.phase.kind === 'walking' && options.length > 0 && !mapOpen && (
@@ -317,63 +327,51 @@ export default function GameClient() {
       )}
 
       {/* 결과 */}
-      {(state.phase.kind === 'arrived' || state.phase.kind === 'timeout') && (
-        <Modal title={state.phase.kind === 'arrived' ? '도착!' : '시간 종료'}>
-          <p className="mb-1">걸린 시간 {((state.phase.at - state.startedAt) / 1000).toFixed(1)}초</p>
-          <p className="mb-1">
-            게임 속 도착 시각 {gameClockLabel(problem.startMinute, (state.phase.at - state.startedAt) / 1000, state.ratio)}
-          </p>
-          <p className="mb-4">남은 돈 {state.money.toLocaleString()}원</p>
-          <ol className="mb-4 max-h-48 list-decimal overflow-y-auto pl-5 text-sm text-neutral-300">
-            {state.log.map((l, i) => (
-              <li key={i}>{l.text}</li>
-            ))}
-          </ol>
-          <button onClick={start} className="w-full rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
-            다시 하기
-          </button>
-        </Modal>
-      )}
+      {ended && <ResultModal state={state} onRestart={start} />}
     </div>
   );
 }
 
-/** 탑승 중 화면: 큰 지도 + 남은 시간. 탑승 중에만 0.1초마다 다시 그린다. */
-const RideView = memo(function RideView({
-  ride,
-  pinMarkers,
-  ratio,
-}: {
-  ride: Ride;
-  pinMarkers: MapMarker[];
-  ratio: number;
-}) {
-  const now = useNow(100);
-  const pos = ridePosition(data, ride, now);
-  const line = useMemo(() => {
-    const route = data.routes.find((r) => r.id === ride.routeId)!;
-    const ids = orderedStops(route, ride.direction).slice(ride.fromIndex, ride.toIndex + 1);
-    const byId = new globalThis.Map(data.stops.map((s) => [s.id, s.position]));
-    return { points: ids.map((id) => byId.get(id)!), color: route.color };
-  }, [ride]);
-  const markers = useMemo<MapMarker[]>(
-    () => [...STATIC_MARKERS, ...pinMarkers, { id: 'me', position: pos, kind: 'me' }],
-    [pinMarkers, pos],
-  );
+const fmtClock = (minuteOfDay: number) => {
+  const m = Math.floor(minuteOfDay) % (24 * 60);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
+function ResultModal({ state, onRestart }: { state: GameState; onRestart: () => void }) {
+  if (state.phase.kind !== 'arrived' && state.phase.kind !== 'timeout' && state.phase.kind !== 'gave_up') return null;
+  const at = state.phase.at;
+  const real = (at - state.startedAt) / 1000;
+  const arrived = state.phase.kind === 'arrived';
+  const left = distanceMeters(state.position, state.problem.destination);
+  const title = arrived ? '도착!' : state.phase.kind === 'timeout' ? '시간 종료 · 도착 못 함' : '포기 · 도착 못 함';
   return (
-    <div className="absolute inset-0">
-      {/* 내 위치를 따라가지 않는다: 처음에 노선 전체를 보여 주고, 그 뒤로는 끌거나 확대해서 자유롭게 본다 */}
-      <MiniMap center={pos} markers={markers} line={line} zoom={14} follow={false} />
-      <div className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-xl bg-black/75 px-5 py-4 text-center backdrop-blur">
-        <p className="text-sm text-neutral-300">{now < ride.waitEndAt ? '기다리는 중' : '이동 중'}</p>
-        <p className="text-2xl font-bold">{Math.max(0, (ride.arriveAt - now) / 1000).toFixed(1)}초</p>
-        <p className="text-xs text-neutral-400">
-          실제로는 대기 {ride.waitMin}분 + 이동 {ride.rideMin}분 · 1분 = {ratio.toFixed(2)}초
+    <Modal title={title}>
+      {arrived ? (
+        <p className="mb-2 text-3xl font-bold">{recordSeconds(state, at).toFixed(1)}초</p>
+      ) : (
+        <p className="mb-2 text-lg">
+          도착지까지 <b>{left >= 1000 ? `${(left / 1000).toFixed(1)}km` : `${Math.round(left)}m`}</b> 남음
         </p>
-      </div>
-    </div>
+      )}
+      <p className="text-sm text-neutral-300">
+        실제 {real.toFixed(1)}초 + 대중교통 벌점 {state.penaltySec}초{arrived ? '' : ` = ${recordSeconds(state, at).toFixed(1)}초`}
+      </p>
+      <p className="mb-1 text-sm text-neutral-300">
+        대중교통 {state.rides.length}번 · 게임 속 시각 {fmtClock(state.problem.startMinute)} → {fmtClock(gameMinuteOfDay(state, at))}
+      </p>
+      <p className="mb-4 text-sm text-neutral-300">남은 돈 {state.money.toLocaleString()}원</p>
+      <ol className="mb-4 max-h-48 list-decimal overflow-y-auto pl-5 text-sm text-neutral-300">
+        {state.log.map((l, i) => (
+          <li key={i}>{l.text}</li>
+        ))}
+      </ol>
+      <button onClick={onRestart} className="w-full rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
+        다시 하기
+      </button>
+    </Modal>
   );
-});
+}
 
 /** 역에서 내렸을 때: 밖으로 나가지 않고 갈아탈 수 있는 노선 */
 const TransferList = memo(function TransferList({

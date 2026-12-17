@@ -6,7 +6,9 @@ import {
   chooseExit,
   createGame,
   exitsOf,
-  ridePosition,
+  giveUp,
+  recordSeconds,
+  remainingSeconds,
   tick,
   setHeading,
   setPosition,
@@ -79,7 +81,7 @@ describe('engine', () => {
     expect(opts[0].destinations.map((d) => d.stop.id)).toEqual(['b-3']);
   });
 
-  it('탑승 → 하차 → 역 안에서 환승 → 출구 선택', () => {
+  it('타면 바로 내릴 역으로 순간이동, 걸렸을 시간만큼 벌점 → 역 안 환승 → 출구 선택', () => {
     let s = createGame(PROBLEM, T0);
     const exitA = FIXTURE.stops.find((x) => x.id === 's-A-x1')!;
     s = setPosition(s, exitA.position, T0);
@@ -89,12 +91,11 @@ describe('engine', () => {
     if (!r.ok) return;
     s = r.state;
     expect(s.money).toBe(10000 - 1550);
-    if (s.phase.kind !== 'riding') throw new Error('탑승 중이어야 해요');
-    // 비율 1 (가장 긴 구간 8분 → 1분 = 1초): 대기 2초 + 이동 2초
-    expect(s.phase.ride.arriveAt - T0).toBeCloseTo(4000);
-    expect(ridePosition(FIXTURE, s.phase.ride, T0 + 3000).lng).toBeCloseTo(127.005, 3);
-
-    s = tick(s, FIXTURE, T0 + 4100);
+    // 대기 2분(배차 4분의 절반) + 이동 2분 = 4분 → 벌점 4 × 0.5 = 2초
+    expect(r.ride).toMatchObject({ waitMin: 2, rideMin: 2, penaltySec: 2, fromName: 'A', toName: 'B' });
+    expect(s.penaltySec).toBe(2);
+    expect(recordSeconds(s, T0 + 10_000)).toBeCloseTo(12); // 실제 10초 + 벌점 2초
+    expect(remainingSeconds(s, T0)).toBeCloseTo(PROBLEM.timeLimitSec - 2);
     expect(s.phase).toMatchObject({ kind: 'exit_select', stationId: 's-B', fromRouteId: 'L1' });
 
     // 역 안 환승: 타고 온 노선은 빼고 보여 준다
@@ -105,6 +106,18 @@ describe('engine', () => {
     expect(exits).toHaveLength(2);
     s = chooseExit(s, FIXTURE, 's-B-x2', T0 + 5000);
     expect(s.phase.kind).toBe('arrived'); // 2번 출구가 도착지 바로 옆
+    expect(recordSeconds(s, T0 + 99_000)).toBeCloseTo(7); // 끝난 뒤에는 기록이 고정 (실제 5초 + 벌점 2초)
+  });
+
+  it('벌점 때문에 제한 시간을 넘으면 바로 시간 종료, 포기하면 도착 못 함', () => {
+    let s = createGame({ ...PROBLEM, timeLimitSec: 3 }, T0);
+    s = setPosition(s, FIXTURE.stops.find((x) => x.id === 's-A-x1')!.position, T0);
+    const opt = boardingOptions(s.position, FIXTURE)[0];
+    const r = board(s, FIXTURE, { routeId: 'L1', direction: opt.direction, fromIndex: opt.fromIndex, toIndex: 2 }, T0 + 1000);
+    expect(r.ok && r.state.phase.kind).toBe('timeout'); // 실제 1초 + 벌점 4.5초 > 3초
+
+    const g = giveUp(createGame(PROBLEM, T0), T0 + 2000);
+    expect(g.phase).toEqual({ kind: 'gave_up', at: T0 + 2000 });
   });
 
   it('도착지 근처에 와도, 도착지 쪽을 바라봐야 끝난다', () => {

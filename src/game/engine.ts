@@ -1,37 +1,45 @@
 // 혼자 플레이용 게임 엔진 (순수 함수, 시간은 항상 now(ms)로 받는다)
 // 화면(React)은 이 함수들을 호출하고, 결과 상태를 그리기만 한다.
+//
+// 대중교통은 순간이동이다: 타면 바로 내릴 곳으로 옮겨지고,
+// 대신 실제로 걸렸을 시간(대기 + 이동)만큼 기록에 벌점 초가 붙는다 (rules.TRANSIT_PENALTY_SEC_PER_MIN).
+// 기록 = 실제로 흐른 시간 + 벌점. 제한 시간도 이 기록으로 잰다.
 
-import { computeRatio, toGameSeconds, toRealMinutes, walkStepMeters } from './clock';
 import { TransitFareCard } from './fares';
 import { distanceMeters, offsetPoint, type LatLng } from './geo';
-import { BOARDING_RADIUS_M, MAX_PINS, hasArrived, isFacing } from './rules';
+import { BOARDING_RADIUS_M, MAX_PINS, TRANSIT_PENALTY_SEC_PER_MIN, hasArrived, isFacing } from './rules';
 import type { DataRoute, DataStop, Problem, TransitData } from './sampleData';
 
-export type Ride = {
-  routeId: string;
-  direction: 0 | 1;
-  fromIndex: number; // 진행 방향 기준 정류장 순서
-  toIndex: number;
-  waitEndAt: number; // 대기 끝 (탑승 시작) 시각 ms
-  arriveAt: number;
+/** 방금 탄 대중교통 (화면 안내용) */
+export type RideRecord = {
+  at: number;
+  routeName: string;
+  fromName: string;
+  toName: string;
   waitMin: number;
   rideMin: number;
   rideKm: number;
+  fare: number;
+  penaltySec: number;
 };
 
 export type Phase =
   | { kind: 'walking' }
-  | { kind: 'riding'; ride: Ride }
   | { kind: 'exit_select'; stationId: string; fromRouteId?: string }
   | { kind: 'arrived'; at: number }
-  | { kind: 'timeout'; at: number };
+  | { kind: 'timeout'; at: number }
+  | { kind: 'gave_up'; at: number };
 
 export type LogEntry = { at: number; text: string };
 
 export type GameState = {
   problem: Problem;
-  ratio: number; // 게임초 / 실제분
   startedAt: number;
+  /** 대중교통 벌점 합 (초) */
+  penaltySec: number;
+  /** 대중교통으로 보낸 실제 시간 합 (분) — 게임 속 시계와 환승 시간 계산용 */
+  transitMin: number;
+  rides: RideRecord[];
   position: LatLng;
   heading: number; // 바라보는 방향 (도)
   money: number;
@@ -45,8 +53,10 @@ export type GameState = {
 export function createGame(problem: Problem, now: number): GameState {
   return {
     problem,
-    ratio: computeRatio(problem.longestRideMin),
     startedAt: now,
+    penaltySec: 0,
+    transitMin: 0,
+    rides: [],
     position: problem.start,
     heading: 90,
     money: problem.budget,
@@ -58,13 +68,20 @@ export function createGame(problem: Problem, now: number): GameState {
   };
 }
 
-/** 게임 속 시각 (자정부터 분) */
+/** 게임 속 시각 (자정부터 분): 걸은 시간은 그대로, 대중교통은 실제로 걸렸을 시간만큼 */
 export function gameMinuteOfDay(state: GameState, now: number): number {
-  return state.problem.startMinute + toRealMinutes((now - state.startedAt) / 1000, state.ratio);
+  return state.problem.startMinute + (now - state.startedAt) / 60_000 + state.transitMin;
 }
 
-export function elapsedSeconds(state: GameState, now: number): number {
-  return (now - state.startedAt) / 1000;
+/** 기록 (초) = 실제로 흐른 시간 + 대중교통 벌점 */
+export function recordSeconds(state: GameState, now: number): number {
+  const end = state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up' ? state.phase.at : now;
+  return (end - state.startedAt) / 1000 + state.penaltySec;
+}
+
+/** 제한 시간까지 남은 초 */
+export function remainingSeconds(state: GameState, now: number): number {
+  return state.problem.timeLimitSec - recordSeconds(state, now);
 }
 
 // ---------- 노선 탐색 ----------
@@ -171,13 +188,6 @@ export function turn(state: GameState, deltaDeg: number): GameState {
   return { ...state, heading: (((state.heading + deltaDeg) % 360) + 360) % 360 };
 }
 
-/** 키 없이 테스트할 때의 걷기: 바라보는 방향으로 비율에 맞춘 거리만큼 이동 */
-export function walkForward(state: GameState, now: number): GameState {
-  if (state.phase.kind !== 'walking') return state;
-  const next = offsetPoint(state.position, state.heading, walkStepMeters(state.ratio));
-  return checkArrival({ ...state, position: next }, now);
-}
-
 /** 화면에서 더블클릭한 지점(방위각, 거리)으로 이동 (키 없이 테스트할 때) */
 export function walkToward(state: GameState, bearing: number, distanceM: number, now: number): GameState {
   if (state.phase.kind !== 'walking') return state;
@@ -209,8 +219,9 @@ export function clearPins(state: GameState): GameState {
   return { ...state, pins: [] };
 }
 
-export type BoardResult = { ok: true; state: GameState } | { ok: false; reason: string };
+export type BoardResult = { ok: true; state: GameState; ride: RideRecord } | { ok: false; reason: string };
 
+/** 타기: 바로 내릴 곳으로 순간이동하고, 걸렸을 시간만큼 벌점을 받는다 */
 export function board(
   state: GameState,
   data: TransitData,
@@ -224,82 +235,52 @@ export function board(
   const seg = segmentArrays(route, choice.direction);
   const rideMin = Math.round(seg.min.slice(choice.fromIndex, choice.toIndex).reduce((a, b) => a + b, 0) * 10) / 10;
   const rideKm = Math.round(seg.km.slice(choice.fromIndex, choice.toIndex).reduce((a, b) => a + b, 0) * 10) / 10;
-
-  // 대기 시간: 기록 데이터를 붙이기 전까지는 배차 간격의 절반으로 계산
+  // 대기 시간: 기록 데이터를 붙이기 전까지는 배차 간격의 절반
   const waitMin = route.headwayMin / 2;
+
+  // 요금: 탈 때 기본요금, 내릴 때 거리 추가요금. 카드는 복사본으로 계산해서, 돈이 부족하면 원래 상태가 그대로 남게 한다
   const minute = gameMinuteOfDay(state, now);
-  // 카드는 복사본으로 계산해서, 돈이 부족하면 원래 상태가 그대로 남게 한다
   const card = state.card.clone();
-  const fare = card.board(route.mode, minute + waitMin);
-  if (fare > state.money) return { ok: false, reason: `돈이 부족해요 (요금 ${fare}원)` };
+  const fare = card.board(route.mode, minute + waitMin) + card.alight(rideKm, minute + waitMin + rideMin);
+  if (fare > state.money) return { ok: false, reason: `돈이 부족해요 (요금 ${fare.toLocaleString()}원)` };
 
-  const waitEndAt = now + toGameSeconds(waitMin, state.ratio) * 1000;
-  const arriveAt = waitEndAt + toGameSeconds(rideMin, state.ratio) * 1000;
   const ids = orderedStops(route, choice.direction);
-  const toName = stopById(data, ids[choice.toIndex])?.name ?? '';
-  return {
-    ok: true,
-    state: {
-      ...state,
-      card,
-      money: state.money - fare,
-      phase: {
-        kind: 'riding',
-        ride: { ...choice, waitEndAt, arriveAt, waitMin, rideMin, rideKm },
-      },
-      fares: fare > 0 ? [...state.fares, { at: now, label: `${route.name} 승차`, amount: fare }] : state.fares,
-      log: [...state.log, { at: now, text: `${route.name} 탑승 → ${toName} (대기 ${waitMin}분, 이동 ${rideMin}분)` }],
-    },
-  };
-}
+  const from = stopById(data, ids[choice.fromIndex])!;
+  const dest = stopById(data, ids[choice.toIndex])!;
+  const penaltySec = Math.round((waitMin + rideMin) * TRANSIT_PENALTY_SEC_PER_MIN * 10) / 10;
+  const ride: RideRecord = { at: now, routeName: route.name, fromName: from.name, toName: dest.name, waitMin, rideMin, rideKm, fare, penaltySec };
 
-/** 이동 중 지도에 그릴 현재 위치 (정류장 사이를 직선 보간) */
-export function ridePosition(data: TransitData, ride: Ride, now: number): LatLng {
-  const route = routeById(data, ride.routeId)!;
-  const ids = orderedStops(route, ride.direction);
-  const from = stopById(data, ids[ride.fromIndex])!.position;
-  if (now <= ride.waitEndAt) return from;
-  const t = Math.min(1, (now - ride.waitEndAt) / Math.max(1, ride.arriveAt - ride.waitEndAt));
-  const seg = segmentArrays(route, ride.direction).min.slice(ride.fromIndex, ride.toIndex);
-  const total = seg.reduce((a, b) => a + b, 0);
-  let target = t * total;
-  for (let k = 0; k < seg.length; k++) {
-    if (target <= seg[k] || k === seg.length - 1) {
-      const a = stopById(data, ids[ride.fromIndex + k])!.position;
-      const b = stopById(data, ids[ride.fromIndex + k + 1])!.position;
-      const f = Math.min(1, target / seg[k]);
-      return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f };
-    }
-    target -= seg[k];
-  }
-  return from;
-}
-
-/** 시간 흐름 처리: 하차, 제한 시간 */
-export function tick(state: GameState, data: TransitData, now: number): GameState {
-  if (state.phase.kind === 'arrived' || state.phase.kind === 'timeout') return state;
-  if (elapsedSeconds(state, now) >= state.problem.timeLimitSec) {
-    return { ...state, phase: { kind: 'timeout', at: now }, log: [...state.log, { at: now, text: '시간 종료' }] };
-  }
-  if (state.phase.kind !== 'riding' || now < state.phase.ride.arriveAt) return state;
-
-  const ride = state.phase.ride;
-  const route = routeById(data, ride.routeId)!;
-  const ids = orderedStops(route, ride.direction);
-  const dest = stopById(data, ids[ride.toIndex])!;
-  const card = state.card.clone();
-  const extra = card.alight(ride.rideKm, gameMinuteOfDay(state, now));
-  const base = {
+  const moved: GameState = {
     ...state,
     card,
-    money: state.money - extra,
-    fares: extra > 0 ? [...state.fares, { at: now, label: '거리 추가요금', amount: extra }] : state.fares,
-    log: [...state.log, { at: now, text: `${dest.name} 도착` }],
+    money: state.money - fare,
+    position: dest.position,
+    penaltySec: Math.round((state.penaltySec + penaltySec) * 10) / 10,
+    transitMin: state.transitMin + waitMin + rideMin,
+    rides: [...state.rides, ride],
+    phase: dest.kind === 'subway_station' ? { kind: 'exit_select', stationId: dest.id, fromRouteId: route.id } : { kind: 'walking' },
+    fares: fare > 0 ? [...state.fares, { at: now, label: `${route.name} ${from.name}→${dest.name}`, amount: fare }] : state.fares,
+    log: [...state.log, { at: now, text: `${route.name} ${from.name} → ${dest.name} (대기 ${waitMin}분 + 이동 ${rideMin}분, 벌점 +${penaltySec}초)` }],
   };
-  if (dest.kind === 'subway_station') {
-    return { ...base, position: dest.position, phase: { kind: 'exit_select', stationId: dest.id, fromRouteId: route.id } };
-  }
-  return checkArrival({ ...base, position: dest.position, phase: { kind: 'walking' } }, now);
+  return { ok: true, state: checkTimeout(checkArrival(moved, now), now), ride };
+}
+
+/** 시간 흐름 처리: 제한 시간 */
+export function tick(state: GameState, _data: TransitData, now: number): GameState {
+  return checkTimeout(state, now);
+}
+
+function checkTimeout(state: GameState, now: number): GameState {
+  if (state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up') return state;
+  if (remainingSeconds(state, now) > 0) return state;
+  // 벌점 때문에 제한 시간을 넘긴 경우도 끝나는 시각은 '지금'
+  return { ...state, phase: { kind: 'timeout', at: now }, log: [...state.log, { at: now, text: '시간 종료' }] };
+}
+
+/** 포기: 그 자리에서 '도착 못 함'으로 끝낸다 */
+export function giveUp(state: GameState, now: number): GameState {
+  if (state.phase.kind === 'arrived' || state.phase.kind === 'timeout' || state.phase.kind === 'gave_up') return state;
+  return { ...state, phase: { kind: 'gave_up', at: now }, log: [...state.log, { at: now, text: '포기' }] };
 }
 
 export function exitsOf(data: TransitData, stationId: string): DataStop[] {

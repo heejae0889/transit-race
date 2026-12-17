@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bearingDeg, compassMarker, distanceMeters, normalizeAngle, offsetPoint } from './geo';
 import { computeRatio, gameClockLabel, toGameSeconds, walkStepMeters } from './clock';
 import { TransitFareCard, taxiFare } from './fares';
-import { boardableStops, distancePointsPerSecond, hasArrived, rankPlayers, type Stop } from './rules';
+import { boardableStops, canStillWin, distancePointsPerSecond, hasArrived, rankPlayers, type Stop } from './rules';
 
 const GANGNAM = { lat: 37.49795, lng: 127.02764 }; // 강남역 부근
 const YEOKSAM = { lat: 37.50065, lng: 127.03643 }; // 역삼역 부근
@@ -101,13 +101,18 @@ describe('rules', () => {
     expect(distancePointsPerSecond(YEOKSAM, YEOKSAM, start)).toBe(10);
     expect(distancePointsPerSecond(GANGNAM, YEOKSAM, start)).toBe(0);
   });
-  it('먼저 도착한 사람 → 동시면 남은 돈 → 아무도 못 오면 점수', () => {
+  it('도착한 사람은 기록(시간+벌점) 순, 못 한 사람은 그 뒤에 남은 거리 순', () => {
     const ranked = rankPlayers([
-      { playerId: 'slow', arrivedAtMs: 9000, money: 9000, score: 0 },
-      { playerId: 'fast', arrivedAtMs: 8000, money: 100, score: 0 },
-      { playerId: 'dnf', arrivedAtMs: null, money: 10000, score: 50 },
+      { playerId: 'slow', arrived: true, recordSec: 190, remainingM: 0, money: 9000 },
+      { playerId: 'fast', arrived: true, recordSec: 150, remainingM: 0, money: 100 },
+      { playerId: 'dnf-far', arrived: false, recordSec: 300, remainingM: 900, money: 10000 },
+      { playerId: 'dnf-near', arrived: false, recordSec: 300, remainingM: 120, money: 0 },
+      { playerId: 'tie-rich', arrived: true, recordSec: 150, remainingM: 0, money: 5000 },
     ]);
-    expect(ranked.map((p) => p.playerId)).toEqual(['fast', 'slow', 'dnf']);
+    expect(ranked.map((p) => p.playerId)).toEqual(['tie-rich', 'fast', 'slow', 'dnf-near', 'dnf-far']);
+    expect(canStillWin(120, 150)).toBe(true);
+    expect(canStillWin(151, 150)).toBe(false);
+    expect(canStillWin(500, null)).toBe(true);
   });
 });
 

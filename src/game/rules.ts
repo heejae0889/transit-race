@@ -6,6 +6,8 @@ export const BOARDING_RADIUS_M = 12; // 정류장·출구 바로 옆 도로에�
 export const ARRIVAL_RADIUS_M = 30;
 export const OPPONENT_VISIBLE_RADIUS_M = 50;
 export const MAX_PINS = 1;
+/** 대중교통은 순간이동, 대신 실제로 걸렸을 1분(대기 포함)마다 기록에 붙는 벌점 (초) */
+export const TRANSIT_PENALTY_SEC_PER_MIN = 0.5;
 /** 탑승 카드는 정류장·출구 쪽을 바라볼 때만 뜬다: 화면 가운데에서 좌우 이 각도 안 */
 export const FACING_HALF_ANGLE_DEG = 45;
 /** 이보다 가까우면 방향이 의미 없어서(바로 위에 서 있음) 어느 쪽을 봐도 뜬다 */
@@ -49,18 +51,24 @@ export function isOpponentVisible(me: LatLng, opponent: LatLng, underground: boo
   return !underground && isWithin(me, opponent, OPPONENT_VISIBLE_RADIUS_M);
 }
 
-/** 승자 판정: 먼저 도착한 사람, 동시 도착이면 남은 돈이 많은 사람 */
-export type Finish = { playerId: string; arrivedAtMs: number | null; money: number; score: number };
+/**
+ * 순위
+ *   1. 도착한 사람이 먼저, 기록(실제 시간 + 대중교통 벌점)이 짧은 순 → 같으면 남은 돈이 많은 순
+ *   2. 도착 못 한 사람(시간 종료·포기)은 그 뒤, 끝났을 때 도착지까지 남은 거리가 가까운 순 → 같으면 남은 돈
+ */
+export type Finish = { playerId: string; arrived: boolean; recordSec: number; remainingM: number; money: number };
 
 export function rankPlayers(players: Finish[]): Finish[] {
   return [...players].sort((a, b) => {
-    if (a.arrivedAtMs !== null && b.arrivedAtMs !== null) {
-      return a.arrivedAtMs - b.arrivedAtMs || b.money - a.money;
-    }
-    if (a.arrivedAtMs !== null) return -1;
-    if (b.arrivedAtMs !== null) return 1;
-    return b.score - a.score;
+    if (a.arrived !== b.arrived) return a.arrived ? -1 : 1;
+    if (a.arrived) return a.recordSec - b.recordSec || b.money - a.money;
+    return a.remainingM - b.remainingM || b.money - a.money;
   });
+}
+
+/** 멀티플레이: 아직 도착 못 한 사람이 이미 도착한 사람의 기록을 이길 수 있는지 (못 이기면 판을 끝낸다) */
+export function canStillWin(myRecordSecNow: number, bestFinishedRecordSec: number | null): boolean {
+  return bestFinishedRecordSec === null || myRecordSecNow < bestFinishedRecordSec;
 }
 
 /** 지금 바라보는 방향(heading, 북=0 시계방향)으로 target이 보이는지 */
