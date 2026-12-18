@@ -15,24 +15,9 @@ import {
   type RoomPlayer,
   type RoomTransport,
 } from './room';
+import { loadName, saveName } from './name';
 
-const NAME_KEY = 'transit-race:name';
-export function loadName(): string {
-  try {
-    const n = localStorage.getItem(NAME_KEY);
-    if (n) return n;
-  } catch {
-    /* 저장소를 못 쓰는 브라우저 */
-  }
-  return `플레이어 ${Math.floor(1000 + Math.random() * 9000)}`;
-}
-function saveName(n: string) {
-  try {
-    localStorage.setItem(NAME_KEY, n);
-  } catch {
-    /* 저장소를 못 쓰는 브라우저 */
-  }
-}
+export { loadName } from './name';
 
 /** 방장이 "출발"을 누르고 실제로 출발하기까지의 카운트다운 */
 export const START_DELAY_MS = 4000;
@@ -108,10 +93,8 @@ export function useRoom(code: string, initialRound: { seed: number; startAt: num
 
   const setName = useCallback(
     (name: string) => {
-      const n = name.trim().slice(0, 16);
-      if (!n) return;
-      saveName(n);
-      update({ name: n });
+      const n = saveName(name);
+      if (n) update({ name: n });
     },
     [update],
   );

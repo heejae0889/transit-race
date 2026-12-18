@@ -7,6 +7,7 @@ import { GANGNAM_DATA as data } from "@/game/data/gangnam";
 import { distanceMeters } from "@/game/geo";
 import { generateProblem } from "@/game/problem";
 import s from "./home.module.css";
+import NameSign from "./NameSign";
 
 // 전광판에 띄울 문제 (실제 데이터로 서버에서 만든다. 게임 데이터는 이 페이지의 브라우저 코드에 실리지 않는다)
 const FEATURED_SEEDS = [1218, 3094, 2026];
@@ -50,7 +51,8 @@ export default function Home() {
               <small>출발</small>
             </div>
             <div className={s.station}>
-              <h1 className={s.stationName}>대중교통 레이스</h1>
+              {/* 역 이름 자리에 내 닉네임 (더블클릭해서 바꾼다) */}
+              <NameSign className={s.stationName} />
               <div className={s.stationRoman}>Transit Race</div>
             </div>
             <div className={`${s.side} ${s.sideRight}`}>
@@ -70,11 +72,11 @@ export default function Home() {
             곳에 먼저 닿는 사람이 이겨요.
           </p>
           <div className={s.actions}>
-            <Link href="/play" className={s.cta}>
-              바로 출발
-            </Link>
-            <Link href="/play?match=1" className={s.ctaFriend}>
+            <Link href="/play?match=1" className={s.cta}>
               멀티플레이
+            </Link>
+            <Link href="/play" className={s.ctaFriend}>
+              연습하기
             </Link>
             <Link href="/play?room=new" className={s.ctaCustom} title="방을 만들고 링크로 친구를 불러요">
               커스텀
