@@ -59,14 +59,24 @@ export function isOpponentVisible(me: LatLng, opponent: LatLng, underground: boo
  * 순위
  *   0. 상대가 모두 나가거나 포기해서 이긴 사람이 맨 앞
  *   1. 도착한 사람이 먼저, 기록(실제 시간 + 대중교통 벌점)이 짧은 순 → 같으면 남은 돈이 많은 순
- *   2. 도착 못 한 사람(시간 종료·포기)은 그 뒤, 끝났을 때 도착지까지 남은 거리가 가까운 순 → 같으면 남은 돈
+ *   2. 시간 안에 도착 못 한 사람은 그 뒤, 끝났을 때 도착지까지 남은 거리가 가까운 순 → 같으면 남은 돈
+ *   3. 항복한 사람은 맨 뒤 (그 안에서는 남은 거리 순)
  */
-export type Finish = { playerId: string; arrived: boolean; recordSec: number; remainingM: number; money: number; wonByForfeit?: boolean };
+export type Finish = {
+  playerId: string;
+  arrived: boolean;
+  recordSec: number;
+  remainingM: number;
+  money: number;
+  wonByForfeit?: boolean;
+  gaveUp?: boolean;
+};
 
 export function rankPlayers(players: Finish[]): Finish[] {
   return [...players].sort((a, b) => {
     if (!!a.wonByForfeit !== !!b.wonByForfeit) return a.wonByForfeit ? -1 : 1;
     if (a.arrived !== b.arrived) return a.arrived ? -1 : 1;
+    if (!!a.gaveUp !== !!b.gaveUp) return a.gaveUp ? 1 : -1;
     if (a.arrived) return a.recordSec - b.recordSec || b.money - a.money;
     return a.remainingM - b.remainingM || b.money - a.money;
   });

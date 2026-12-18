@@ -27,7 +27,7 @@ describe('랜덤 매칭', () => {
   });
 
   it('이미 매칭된 사람은 대기 명단에서 빠지고, 자기 매칭을 찾는다', () => {
-    const q = [p('a', 1, { code: 'ABCDE', ids: ['a', 'b'] }), p('b', 2), p('c', 3)];
+    const q = [p('a', 1, { code: 'ABCDE', ids: ['a', 'b'], seed: 1, startAt: 0 }), p('b', 2), p('c', 3)];
     expect(waitingPlayers(q).map((x) => x.id)).toEqual(['c']);
     expect(myMatch(q, 'b')?.code).toBe('ABCDE');
     expect(myMatch(q, 'c')).toBeNull();

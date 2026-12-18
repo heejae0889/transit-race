@@ -37,9 +37,19 @@ function saveName(n: string) {
 /** 방장이 "출발"을 누르고 실제로 출발하기까지의 카운트다운 */
 export const START_DELAY_MS = 4000;
 
-export function useRoom(code: string) {
+export function useRoom(code: string, initialRound: { seed: number; startAt: number } | null = null) {
   const [myId] = useState(myPlayerId);
-  const [meta, setMeta] = useState<PlayerMeta>(() => ({ name: loadName(), joinedAt: Date.now(), round: null, result: null }));
+  // 랜덤 매칭으로 온 방은 첫 판이 이미 정해져 있다: 바로 그 판으로 시작한다 (늦게 들어와도 같이 출발한 사람으로 센다)
+  const [meta, setMeta] = useState<PlayerMeta>(() =>
+    initialRound
+      ? {
+          name: loadName(),
+          joinedAt: Math.min(Date.now(), initialRound.startAt - 1),
+          round: { no: 1, ...initialRound },
+          result: null,
+        }
+      : { name: loadName(), joinedAt: Date.now(), round: null, result: null },
+  );
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   // 한 번이라도 본 사람의 마지막 상태 (판 도중에 나간 사람을 알아보려고)
   const [everSeen, setEverSeen] = useState<Record<string, RoomPlayer>>({});

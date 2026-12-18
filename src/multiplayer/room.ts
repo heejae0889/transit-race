@@ -36,7 +36,8 @@ export type PlayerMeta = {
   match?: MatchPlan | null;
 };
 
-export type MatchPlan = { code: string; ids: string[] };
+/** 매칭 결과: 방 코드, 같이 갈 사람들, 첫 판 문제와 출발 시각 (방에 들어가자마자 바로 시작하도록 미리 정한다) */
+export type MatchPlan = { code: string; ids: string[]; seed: number; startAt: number };
 
 export type RoomPlayer = PlayerMeta & { id: string };
 

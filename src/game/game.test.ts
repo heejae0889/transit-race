@@ -117,6 +117,13 @@ describe('rules', () => {
         { playerId: 'forfeit', arrived: false, recordSec: 200, remainingM: 900, money: 0, wonByForfeit: true },
       ]).map((p) => p.playerId),
     ).toEqual(['forfeit', 'arrived']);
+    // 항복한 사람은 도착지에 더 가까워도 시간 종료보다 뒤
+    expect(
+      rankPlayers([
+        { playerId: 'gave-up-near', arrived: false, recordSec: 50, remainingM: 10, money: 0, gaveUp: true },
+        { playerId: 'timeout-far', arrived: false, recordSec: 300, remainingM: 900, money: 0 },
+      ]).map((p) => p.playerId),
+    ).toEqual(['timeout-far', 'gave-up-near']);
     expect(canStillWin(120, 150)).toBe(true);
     expect(canStillWin(151, 150)).toBe(false);
     expect(canStillWin(500, null)).toBe(true);

@@ -21,8 +21,16 @@ function useNow(ms: number) {
   return now;
 }
 
-export default function RoomGame({ code, matchSize = null }: { code: string; matchSize?: number | null }) {
-  const room = useRoom(code);
+export default function RoomGame({
+  code,
+  matchSize = null,
+  matchRound = null,
+}: {
+  code: string;
+  matchSize?: number | null;
+  matchRound?: { seed: number; startAt: number } | null;
+}) {
+  const room = useRoom(code, matchRound);
   const { snap, meta, myId, isHost, startRound, reportResult, positions, sendPosition, chat, sendChat } = room;
   const [busy, setBusy] = useState(false);
 
@@ -31,7 +39,8 @@ export default function RoomGame({ code, matchSize = null }: { code: string; mat
   const playing = round !== null && meta.joinedAt <= round.startAt;
 
   /**
-   * 이번 판 순위: 기권승 → 도착(기록순) → 도착 못 함(남은 거리순) → 달리는 중 → 나감
+   * 이번 판 순위: 기권승 → 도착(기록순) → 시간 종료(남은 거리순) → 달리는 중 → 항복 → 나감
+   * 항복한 사람은 아직 달리는 사람보다도 뒤라서, 달리는 사람 수만큼 등수가 밀린다
    * 같이 출발한 사람은 지금 방에 없어도(판 도중에 나갔어도) 마지막으로 본 상태로 센다
    */
   const { rows, autoWin } = useMemo(() => {
@@ -45,24 +54,37 @@ export default function RoomGame({ code, matchSize = null }: { code: string; mat
     const ranked = rankPlayers(
       done.map((p) => {
         const r = resultOf(p)!;
-        return { playerId: p.id, arrived: r.arrived, recordSec: r.recordSec, remainingM: r.remainingM, money: r.money, wonByForfeit: r.wonByForfeit };
+        return {
+          playerId: p.id,
+          arrived: r.arrived,
+          recordSec: r.recordSec,
+          remainingM: r.remainingM,
+          money: r.money,
+          wonByForfeit: r.wonByForfeit,
+          gaveUp: r.gaveUp,
+        };
       }),
     );
     const byId = new Map(inRound.map((p) => [p.id, p]));
     const unfinished = inRound.filter((p) => !resultOf(p));
+    const running = unfinished.filter((p) => present.has(p.id));
+    const finishedRow = (f: (typeof ranked)[number], rank: number): RankRow => {
+      const p = byId.get(f.playerId)!;
+      return {
+        id: p.id,
+        name: p.name,
+        me: p.id === myId,
+        state: f.arrived || f.wonByForfeit ? 'arrived' : 'dnf',
+        rank,
+        result: resultOf(p)!,
+      };
+    };
+    const ahead = ranked.filter((f) => !f.gaveUp);
+    const surrendered = ranked.filter((f) => f.gaveUp);
     const rows: RankRow[] = [
-      ...ranked.map((f, i) => {
-        const p = byId.get(f.playerId)!;
-        return {
-          id: p.id,
-          name: p.name,
-          me: p.id === myId,
-          state: f.arrived || f.wonByForfeit ? ('arrived' as const) : ('dnf' as const),
-          rank: i + 1,
-          result: resultOf(p)!,
-        };
-      }),
-      ...unfinished.filter((p) => present.has(p.id)).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'running' as const })),
+      ...ahead.map((f, i) => finishedRow(f, i + 1)),
+      ...running.map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'running' as const })),
+      ...surrendered.map((f, i) => finishedRow(f, ahead.length + running.length + i + 1)),
       ...unfinished.filter((p) => !present.has(p.id)).map((p) => ({ id: p.id, name: p.name, me: p.id === myId, state: 'left' as const })),
     ];
     // 나는 아직 달리는데, 같이 출발한 다른 사람이 모두 나갔거나 포기했으면 내가 이긴다
@@ -151,7 +173,7 @@ export default function RoomGame({ code, matchSize = null }: { code: string; mat
   return (
     <>
       <GameClient key={round.no} room={roomProps!} />
-      <Countdown startAt={round.startAt} seed={round.seed} players={rows.length} />
+      <Countdown startAt={round.startAt} seed={round.seed} players={Math.max(rows.length, round.no === 1 ? (matchSize ?? 0) : 0)} />
     </>
   );
 }

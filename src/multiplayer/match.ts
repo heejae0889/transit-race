@@ -9,6 +9,8 @@ import type { MatchPlan, RoomPlayer } from './room';
 export const MATCH_QUEUE = 'MATCH-QUEUE';
 export const MATCH_MAX = 4;
 export const MATCH_WAIT_MS = 5000;
+/** 매칭이 정해지고 첫 판이 출발하기까지 (방으로 옮겨 가 로드뷰를 불러올 시간) */
+export const MATCH_START_DELAY_MS = 6000;
 
 /** 이미 누군가의 매칭에 들어간 사람을 뺀, 들어온 순서대로의 대기 명단 */
 export function waitingPlayers(players: RoomPlayer[]): RoomPlayer[] {

@@ -3,12 +3,13 @@
 // 랜덤 매칭 대기 화면: 대기열에 들어가 있다가, 묶이면 그 방으로 간다 (규칙은 multiplayer/match.ts)
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { MATCH_MAX, MATCH_QUEUE, MATCH_WAIT_MS, myMatch, pickMatch, waitingPlayers } from '@/multiplayer/match';
-import { makeTransport, myPlayerId, newRoomCode, type PlayerMeta, type RoomPlayer } from '@/multiplayer/room';
+import { MATCH_MAX, MATCH_QUEUE, MATCH_START_DELAY_MS, MATCH_WAIT_MS, myMatch, pickMatch, waitingPlayers } from '@/multiplayer/match';
+import { makeTransport, myPlayerId, newRoomCode, type MatchPlan, type PlayerMeta, type RoomPlayer } from '@/multiplayer/room';
 import { loadName } from '@/multiplayer/useRoom';
+import { pickPlayableSeed } from './problemSetup';
 
-/** 매칭된 방 주소: n = 매칭된 인원 (모두 들어오면 바로 출발) */
-export const matchRoomUrl = (code: string, size: number) => `/play?room=${code}&n=${size}`;
+/** 매칭된 방 주소: n = 인원, seed·start = 첫 판 문제와 출발 시각 (들어가자마자 그 판으로 시작) */
+export const matchRoomUrl = (m: MatchPlan) => `/play?room=${m.code}&n=${m.ids.length}&seed=${m.seed}&start=${m.startAt}`;
 
 export default function MatchQueue() {
   const [myId] = useState(myPlayerId);
@@ -20,6 +21,9 @@ export default function MatchQueue() {
   const [now, setNow] = useState(() => Date.now());
   const meta = useRef<PlayerMeta | null>(null);
   const transport = useRef<ReturnType<typeof makeTransport> | null>(null);
+  // 내가 묶는 사람일 때: 문제는 미리 골라 둔다 (로드뷰 확인에 몇 초 걸려서)
+  const seedPick = useRef<Promise<number> | null>(null);
+  const planning = useRef(false);
 
   useEffect(() => {
     const t = makeTransport(MATCH_QUEUE, myId);
@@ -51,26 +55,34 @@ export default function MatchQueue() {
 
   // 누가 나를 묶었으면 그 방으로. 대기열에서 나가고 새로 불러온다 (방 화면이 깨끗하게 시작하도록)
   const mine = myMatch(players, myId);
+  const mineUrl = mine ? matchRoomUrl(mine) : null;
   const mineCode = mine?.code;
   const mineSize = mine?.ids.length ?? 0;
   useEffect(() => {
-    if (!mineCode) return;
+    if (!mineUrl) return;
     const go = () => {
       void transport.current?.leave();
-      window.location.assign(matchRoomUrl(mineCode, mineSize));
+      window.location.assign(mineUrl);
     };
     // 내가 묶었으면 다른 사람들이 볼 시간을 조금 주고 간다
-    const id = setTimeout(go, mineCode === meta.current?.match?.code ? 1200 : 0);
+    const id = setTimeout(go, mineCode === meta.current?.match?.code ? 1000 : 0);
     return () => clearTimeout(id);
-  }, [mineCode, mineSize]);
+  }, [mineUrl, mineCode]);
 
   // 내가 대기열 맨 앞이면 묶는다
   useEffect(() => {
-    if (status !== 'waiting' || mineCode || !meta.current) return;
+    if (status !== 'waiting' || mineCode || planning.current) return;
+    const waiting = waitingPlayers(players);
+    if (waiting.length >= 2 && waiting[0].id === myId && !seedPick.current) seedPick.current = pickPlayableSeed();
     const ids = pickMatch(players, myId, now, pairSince);
-    if (!ids) return;
-    meta.current = { ...meta.current, match: { code: newRoomCode(), ids } };
-    void transport.current?.update(meta.current);
+    if (!ids || !seedPick.current) return;
+    planning.current = true;
+    void seedPick.current.then((seed) => {
+      if (!meta.current) return;
+      const match: MatchPlan = { code: newRoomCode(), ids, seed, startAt: Date.now() + MATCH_START_DELAY_MS };
+      meta.current = { ...meta.current, match };
+      void transport.current?.update(meta.current);
+    });
   }, [players, now, myId, status, pairSince, mineCode]);
 
   const waitingCount = waitingPlayers(players).length;
