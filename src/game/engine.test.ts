@@ -67,7 +67,7 @@ const PROBLEM = { ...SAMPLE_PROBLEM, start: P(37.4995, 127.0), destination: P(37
 describe('engine', () => {
   it('출구 옆에서만 지하철을 탈 수 있고, 양방향 노선은 두 방향 다 뜬다', () => {
     const exitA = FIXTURE.stops.find((x) => x.id === 's-A-x1')!;
-    expect(boardingOptions(offsetPoint(exitA.position, 90, 20), FIXTURE)).toHaveLength(0); // 20m면 안 뜸
+    expect(boardingOptions(offsetPoint(exitA.position, 90, 35), FIXTURE)).toHaveLength(0); // 35m면 안 뜸
     const opts = boardingOptions(offsetPoint(exitA.position, 90, 8), FIXTURE);
     expect(opts.map((o) => `${o.route.id}:${o.towards}`)).toEqual(['L1:C']); // A는 종점이라 한 방향만
 
@@ -78,10 +78,11 @@ describe('engine', () => {
 
   it('정류장 쪽을 보는데 아직 멀면 "조금 더 가까이" 안내, 탈 거리면 안내 없음', () => {
     const b2 = FIXTURE.stops.find((x) => x.id === 'b-2')!;
-    const west20 = offsetPoint(b2.position, 270, 20); // 정류장 서쪽 20m → 정류장은 동쪽(90°)
-    expect(approachHint(west20, 90, FIXTURE)?.stop.id).toBe('b-2');
-    expect(approachHint(west20, 270, FIXTURE)).toBeNull(); // 등지고 있으면 없음
-    expect(approachHint(offsetPoint(b2.position, 270, 8), 90, FIXTURE)).toBeNull(); // 이미 탈 수 있는 거리
+    const west35 = offsetPoint(b2.position, 270, 35); // 정류장 서쪽 35m → 정류장은 동쪽(90°)
+    expect(approachHint(west35, 90, FIXTURE)?.stop.id).toBe('b-2');
+    expect(approachHint(west35, 120, FIXTURE)).toBeNull(); // 30° 어긋나면 (탑승 각도 밖) 없음
+    expect(approachHint(west35, 270, FIXTURE)).toBeNull(); // 등지고 있으면 없음
+    expect(approachHint(offsetPoint(b2.position, 270, 20), 90, FIXTURE)).toBeNull(); // 이미 탈 수 있는 거리 (25m 안)
   });
 
   it('한 방향 버스는 정해진 순서로만, 방면 이름이 붙는다', () => {

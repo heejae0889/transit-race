@@ -30,7 +30,7 @@ import {
   type RideRecord,
 } from '@/game/engine';
 import { distanceMeters, type LatLng } from '@/game/geo';
-import { isFacing } from '@/game/rules';
+import { BOARDING_FACING_HALF_ANGLE_DEG, isFacing } from '@/game/rules';
 import type { DataStop } from '@/game/sampleData';
 import type { ChatMsg, PlayerResult } from '@/multiplayer/room';
 import { randomSeed } from '@/game/problem';
@@ -286,7 +286,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
   );
   // 그중 지금 바라보는 쪽에 있는 것만 카드로 보여 준다
   const facingKey = nearOptions
-    .filter((o) => isFacing(position, state?.heading ?? 0, o.stop.position))
+    .filter((o) => isFacing(position, state?.heading ?? 0, o.stop.position, BOARDING_FACING_HALF_ANGLE_DEG))
     .map((o) => `${o.route.id}:${o.direction}:${o.stop.id}`)
     .join('|');
   // 바라보는 쪽에 정류장이 있는데 아직 멀면 "조금 더 가까이" (방향은 5° 단위로 묶어 계산을 줄인다)

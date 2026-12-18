@@ -7,7 +7,7 @@
 
 import { TransitFareCard } from './fares';
 import { distanceMeters, offsetPoint, type LatLng } from './geo';
-import { APPROACH_HINT_RADIUS_M, BOARDING_RADIUS_M, MAX_PINS, TRANSIT_PENALTY_SEC_PER_MIN, hasArrived, isFacing } from './rules';
+import { APPROACH_HINT_RADIUS_M, BOARDING_FACING_HALF_ANGLE_DEG, BOARDING_RADIUS_M, MAX_PINS, TRANSIT_PENALTY_SEC_PER_MIN, hasArrived, isFacing } from './rules';
 import type { DataRoute, DataStop, Problem, TransitData } from './sampleData';
 
 /** 방금 탄 대중교통 (화면 안내용) */
@@ -168,7 +168,7 @@ export function approachHint(position: LatLng, heading: number, data: TransitDat
     if (s.kind === 'subway_station') continue;
     const d = distanceMeters(position, s.position);
     if (d > APPROACH_HINT_RADIUS_M || (best && d >= best.distanceM)) continue;
-    if (!isFacing(position, heading, s.position)) continue;
+    if (!isFacing(position, heading, s.position, BOARDING_FACING_HALF_ANGLE_DEG)) continue;
     // 탈 노선이 있는 곳만 (출구는 역에 노선이 있어야)
     const boardId = s.kind === 'subway_entrance' ? s.parentId! : s.id;
     if (!indexOf(data).routesByStop.get(boardId)?.length) continue;

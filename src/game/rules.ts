@@ -2,18 +2,20 @@
 
 import { bearingDeg, distanceMeters, isWithin, normalizeAngle, type LatLng } from './geo';
 
-export const BOARDING_RADIUS_M = 16; // 정류장·출구 앞 도로에서 탈 수 있게 (로드뷰 사진은 차도 한가운데라 12m는 빡빡했음)
+export const BOARDING_RADIUS_M = 25; // 정류장·출구 앞 도로에서 탈 수 있게 (로드뷰 사진은 차도 한가운데라 16m도 빡빡했음)
 export const ARRIVAL_RADIUS_M = 30;
 export const OPPONENT_VISIBLE_RADIUS_M = 50;
 export const MAX_PINS = 1;
 /** 대중교통은 순간이동, 대신 실제로 걸렸을 1분(대기 포함)마다 기록에 붙는 벌점 (초) */
 export const TRANSIT_PENALTY_SEC_PER_MIN = 0.5;
-/** 탑승 카드는 정류장·출구 쪽을 바라볼 때만 뜬다: 화면 가운데에서 좌우 이 각도 안 */
+/** 도착지를 바라본다고 치는 각도: 화면 가운데에서 좌우 이 각도 안 */
 export const FACING_HALF_ANGLE_DEG = 45;
+/** 탑승 카드는 정류장·출구 쪽을 거의 정면으로 바라볼 때만 뜬다 (멀리서도 탈 수 있는 대신 좁게) */
+export const BOARDING_FACING_HALF_ANGLE_DEG = 25;
 /** 이보다 가까우면 방향이 의미 없어서(바로 위에 서 있음) 어느 쪽을 봐도 뜬다 */
 export const FACING_ANY_WITHIN_M = 3;
 /** 이 거리 안의 정류장·출구를 바라보면, 탈 수 있는 거리(BOARDING_RADIUS_M)가 아니어도 "조금 더 가까이" 안내를 띄운다 */
-export const APPROACH_HINT_RADIUS_M = 45;
+export const APPROACH_HINT_RADIUS_M = 60;
 
 export type StopKind = 'bus_stop' | 'subway_entrance' | 'taxi_point';
 
