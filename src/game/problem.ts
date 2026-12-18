@@ -8,16 +8,16 @@ import { distanceMeters, inPolygon, type LatLng } from './geo';
 import type { DataStop, Problem, TransitData } from './sampleData';
 
 export const PROBLEM_RULES = {
-  minDistanceM: 2000, // 출발-도착 직선거리 (서울 전역: 강남 때 1.5~5km보다 멀게)
+  minDistanceM: 3000, // 출발-도착 직선거리 (서울 전역: 3~8km)
   maxDistanceM: 8000,
   segmentMinM: 80, // 고를 도로 구간(정류장 사이) 길이
   segmentMaxM: 600,
   budget: 10_000,
   /** 제한 시간 = 기본 + km당, 30초 단위로 반올림해 최소~최대 */
-  timeBaseSec: 150,
-  timePerKmSec: 45,
-  timeMinSec: 240,
-  timeMaxSec: 600,
+  timeBaseSec: 120,
+  timePerKmSec: 35,
+  timeMinSec: 210,
+  timeMaxSec: 480,
   /** 출발 시각 범위 (자정부터 분) */
   earliestStart: 7 * 60 + 30,
   latestStart: 20 * 60 + 30,
