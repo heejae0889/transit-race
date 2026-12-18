@@ -12,6 +12,8 @@ type Props = {
 };
 
 const keyOf = (o: BoardingOption) => `${o.route.id}-${o.direction}-${o.stop.id}`;
+// 검색어 비교: 띄어쓰기·대소문자·점(.) 무시 ("개포동역 7번출구" = "개포동역7번출구")
+const norm = (t: string) => t.toLowerCase().replace(/[\s.·]/g, '');
 
 /**
  * 정류장·역 출구 근처에 가면 화면 아래 가운데에 뜨는 탑승 카드.
@@ -20,7 +22,17 @@ const keyOf = (o: BoardingOption) => `${o.route.id}-${o.direction}-${o.stop.id}`
 function BoardingPanel({ options, onBoard, title = '탈 수 있어요', embedded = false }: Props) {
   const compact = options.length > 3;
   const [open, setOpen] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   if (options.length === 0) return null;
+  const q = norm(query);
+  // 검색 중이면: 노선 번호가 맞으면 그 노선 전체, 아니면 이름이 맞는 내릴 곳만. 맞는 게 없는 노선은 숨긴다
+  const shown = options
+    .map((o) => ({
+      o,
+      destinations: !q || norm(o.route.name).includes(q) ? o.destinations : o.destinations.filter((d) => norm(d.stop.name).includes(q)),
+    }))
+    .filter((x) => x.destinations.length > 0);
+  const searchable = options.reduce((n, o) => n + o.destinations.length, 0) > 8;
   return (
     <div
       className={
@@ -29,12 +41,31 @@ function BoardingPanel({ options, onBoard, title = '탈 수 있어요', embedded
           : 'max-h-[45vh] w-[min(560px,70vw)] overflow-y-auto rounded-xl bg-black/80 p-4 text-white shadow-2xl backdrop-blur'
       }
     >
-      <p className="mb-2 text-sm font-semibold">
-        {title} · {compact ? '노선을 누르고 내릴 곳을 고르세요' : '내릴 곳을 고르세요'}
-      </p>
-      {options.map((o) => {
+      <div className={`mb-2 flex items-center gap-3 ${embedded ? '' : 'sticky -top-4 z-10 -mx-4 -mt-4 bg-[#161616] px-4 pb-2 pt-4'}`}>
+        <p className="min-w-0 flex-1 text-sm font-semibold">
+          {title} · {compact ? '노선을 누르고 내릴 곳을 고르세요' : '내릴 곳을 고르세요'}
+        </p>
+        {searchable && (
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation(); // 글자가 게임 조작(지도·채팅 단축키)으로 가지 않게
+              if (e.key !== 'Escape') return;
+              if (query) setQuery('');
+              else e.currentTarget.blur();
+            }}
+            placeholder="검색"
+            aria-label="내릴 곳 검색"
+            className="w-40 shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white outline-none placeholder:text-white/40 focus:bg-white/15 focus:ring-1 focus:ring-white/30"
+          />
+        )}
+      </div>
+      {q && shown.length === 0 && <p className="py-2 text-center text-xs text-white/50">맞는 곳이 없어요</p>}
+      {shown.map(({ o, destinations }) => {
         const k = keyOf(o);
-        const expanded = !compact || open === k;
+        const expanded = !compact || open === k || q !== '';
         return (
           <div key={k} className="mb-2 last:mb-0">
             <button
@@ -46,11 +77,11 @@ function BoardingPanel({ options, onBoard, title = '탈 수 있어요', embedded
               </span>
               <span className="text-white/70">{o.towards} 방면</span>
               <span className="text-white/40"> · {o.stop.name}</span>
-              {compact && <span className="float-right text-white/40">{expanded ? '▲' : `${o.destinations.length}곳 ▼`}</span>}
+              {compact && !q && <span className="float-right text-white/40">{expanded ? '▲' : `${o.destinations.length}곳 ▼`}</span>}
             </button>
             {expanded && (
               <div className={`mt-1 flex flex-wrap gap-1 ${compact ? 'px-2 pb-1' : ''}`}>
-                {o.destinations.map((d) => (
+                {destinations.map((d) => (
                   <button
                     key={d.index}
                     onClick={() => onBoard(o, d.index)}
