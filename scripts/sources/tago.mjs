@@ -9,7 +9,7 @@
 // 받은 응답은 data/raw/cache 에 저장한다. 하루 호출 한도에 걸리면 멈추고,
 // 다음 날 같은 명령을 다시 실행하면 받은 곳은 건너뛰고 이어서 받는다.
 
-import { cachedFetch } from '../lib/fetch.mjs';
+import { cachedFetch, sleep } from '../lib/fetch.mjs';
 
 export const name = '국토교통부_(TAGO)_버스노선정보 (공공데이터포털)';
 const BASE = 'https://apis.data.go.kr/1613000/BusRouteInfoInqireService';
@@ -33,7 +33,7 @@ export async function collect(region, env) {
   const key = key0.includes('%') ? key0 : encodeURIComponent(key0);
 
   /** 한 번 호출. 정상(00)일 때만 저장한다. 결과: { items, totalCount } */
-  async function call(cacheName, op, params) {
+  async function callOnce(cacheName, op, params) {
     const qs = new URLSearchParams({ ...params, _type: 'json' }).toString();
     const url = `${BASE}/${op}?serviceKey=${key}&${qs}`;
     let body;
@@ -53,6 +53,21 @@ export async function collect(region, env) {
     const b = body.response.body ?? {};
     const raw = b.items?.item ?? [];
     return { items: Array.isArray(raw) ? raw : [raw], totalCount: Number(b.totalCount ?? 0) };
+  }
+
+  // 서버가 잠깐 바쁠 때(99 가용한 세션 없음, 5xx, 응답 없음 등)는 기다렸다가 다시 한다
+  const WAITS_S = [3, 10, 30, 60, 120];
+  async function call(cacheName, op, params) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await callOnce(cacheName, op, params);
+      } catch (e) {
+        if (e instanceof QuotaError || /권한이 없어요/.test(e.message) || attempt >= WAITS_S.length) throw e;
+        const wait = WAITS_S[attempt];
+        console.log(`  · 서버가 바빠요 (${e.name === 'TimeoutError' ? '응답 없음' : e.message.slice(0, 60)}) → ${wait}초 뒤 다시`);
+        await sleep(wait * 1000);
+      }
+    }
   }
 
   /** 여러 쪽에 걸친 목록을 다 받기 */
