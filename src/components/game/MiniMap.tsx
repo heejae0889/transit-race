@@ -69,15 +69,26 @@ type Props = {
 const STYLE: MapOptions['style'] = process.env.NEXT_PUBLIC_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
 /** 글자는 한국어 이름만 (기본 스타일은 로마자 + 한글을 같이 쓴다) */
 const KOREAN_NAME: ExpressionSpecification = ['coalesce', ['get', 'name:nonlatin'], ['get', 'name']];
+/** 대중교통 장소(버스 정류장, 철도역, 지하철 출구)가 아닌 것 */
+const NOT_TRANSIT: ExpressionSpecification = [
+  'all',
+  ['!', ['match', ['get', 'class'], ['bus', 'rail', 'railway'], true, false]],
+  ['!', ['match', ['get', 'subclass'], ['bus_stop', 'bus_station', 'station', 'halt', 'subway_entrance', 'tram_stop'], true, false]],
+];
 
 /**
  * 기본 스타일을 게임에 맞게 고친다
  *  - 이름을 쓰는 글자 층은 한국어 이름으로 (도로 번호 표지판 같은 건 그대로)
  *  - 입체(3D)로 솟은 건물은 납작한 건물 모양으로 바꾼다
+ *  - 지도에 원래 있는 버스 정류장·역·출구 표시는 숨긴다 (게임이 자기 표시를 따로 그려서 겹쳐 보인다)
  */
 function applyStyleTweaks(m: MapLibreMap) {
   for (const layer of m.getStyle().layers ?? []) {
     if (layer.type === 'symbol') {
+      if ('source-layer' in layer && layer['source-layer'] === 'poi') {
+        const f = m.getFilter(layer.id);
+        m.setFilter(layer.id, f ? ['all', f as ExpressionSpecification, NOT_TRANSIT] : NOT_TRANSIT);
+      }
       const field = m.getLayoutProperty(layer.id, 'text-field');
       if (field && JSON.stringify(field).includes('"name')) m.setLayoutProperty(layer.id, 'text-field', KOREAN_NAME);
     } else if (layer.type === 'fill-extrusion') {
