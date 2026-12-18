@@ -9,7 +9,7 @@ export const MAX_PINS = 1;
 /** 대중교통은 순간이동, 대신 실제로 걸렸을 1분(대기 포함)마다 기록에 붙는 벌점 (초) */
 export const TRANSIT_PENALTY_SEC_PER_MIN = 0.5;
 /** 도착지를 바라본다고 치는 각도: 화면 가운데에서 좌우 이 각도 안 */
-export const FACING_HALF_ANGLE_DEG = 45;
+export const FACING_HALF_ANGLE_DEG = 25;
 /** 탑승 카드는 정류장·출구 쪽을 거의 정면으로 바라볼 때만 뜬다 (멀리서도 탈 수 있는 대신 좁게) */
 export const BOARDING_FACING_HALF_ANGLE_DEG = 25;
 /** 이보다 가까우면 방향이 의미 없어서(바로 위에 서 있음) 어느 쪽을 봐도 뜬다 */

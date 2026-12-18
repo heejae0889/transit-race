@@ -130,10 +130,10 @@ describe('바라보는 방향', () => {
     const me = { lat: 37.5, lng: 127.03 };
     const east = offsetPoint(me, 90, 10); // 동쪽 10m
     expect(isFacing(me, 90, east)).toBe(true);
-    expect(isFacing(me, 130, east)).toBe(true); // 40° 어긋남
-    expect(isFacing(me, 140, east)).toBe(false); // 50° 어긋남
+    expect(isFacing(me, 110, east)).toBe(true); // 20° 어긋남
+    expect(isFacing(me, 120, east)).toBe(false); // 30° 어긋남
     expect(isFacing(me, 270, east)).toBe(false); // 등지고 있음
     expect(isFacing(me, 270, offsetPoint(me, 90, 2))).toBe(true); // 바로 옆이면 어느 쪽을 봐도
-    expect(isFacing({ lat: 37.5, lng: 127.03 }, 350, offsetPoint(me, 20, 10))).toBe(true); // 0°를 넘어가는 경우
+    expect(isFacing({ lat: 37.5, lng: 127.03 }, 350, offsetPoint(me, 10, 10))).toBe(true); // 0°를 넘어가는 경우 (20° 어긋남)
   });
 });
