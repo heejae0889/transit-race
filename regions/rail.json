@@ -4,7 +4,7 @@
   "nationwide": true,
   "order": 0,
   "layer": true,
-  "description": "전국 기차 (KTX·SRT·ITX·새마을·무궁화·누리로, OpenStreetMap). 게임은 이 지역을 통째로 받아 어디서든 기차를 탈 수 있게 한다",
+  "description": "전국 기차 (OpenStreetMap). KTX·SRT·ITX 등은 열차 운행 계통에서, 나머지 일반열차는 이름 붙은 선로(trackLines) 모양에서 만든다. 게임은 이 지역을 통째로 받아 어디서든 기차를 탈 수 있게 한다",
   "bbox": {
     "minLat": 34.0,
     "maxLat": 38.65,
@@ -19,7 +19,31 @@
     "idPrefix": "기차:",
     "routeTypes": "train",
     "boardRadiusM": 150,
-    "overpassTimeoutS": 150
+    "overpassTimeoutS": 150,
+    "trackLines": [
+      "경부선",
+      "중앙선",
+      "호남선",
+      "동해선",
+      "경전선",
+      "전라선",
+      "충북선",
+      "영동선",
+      "경원선",
+      "장항선",
+      "경강선",
+      "경춘선",
+      "경의선",
+      "태백선",
+      "서해선",
+      "경북선",
+      "교외선",
+      "정선선",
+      "대구선",
+      "광주선",
+      "중부내륙선",
+      "평택선"
+    ]
   },
   "fares": "capital"
 }

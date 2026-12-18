@@ -68,6 +68,29 @@ export async function collectLines(region) {
   return lines;
 }
 
+/**
+ * 이름 붙은 선로(railway=rail)의 모양. 지역 설정의 subway.trackLines(선로 이름 목록)에 있는 것만.
+ * 열차 운행 계통이 빠진 노선(장항선·충북선 …)을 선로 모양으로 만드는 데 쓴다 (scripts/lib/rail-tracks.mjs). 실패하면 null
+ */
+export async function collectTracks(region) {
+  const names = region.subway?.trackLines;
+  if (!names?.length) return [];
+  const re = `^(${names.join('|')})$`;
+  const q = `[out:json][timeout:180];way["railway"="rail"]["name"~"${re}"](${overpassBbox(region.bbox)});out tags geom;`;
+  const body = await overpass('osmTracks', q, (region.subway?.overpassTimeoutS ?? 25) * 1000);
+  if (!body) return null;
+  const byName = new Map();
+  for (const w of body.elements) {
+    if (!w.geometry?.length) continue;
+    const k = w.tags.name;
+    if (!byName.has(k)) byName.set(k, []);
+    byName.get(k).push(w.geometry.map((p) => [Math.round(p.lat * 1e5) / 1e5, Math.round(p.lon * 1e5) / 1e5]));
+  }
+  const tracks = [...byName].map(([name, ways]) => ({ name, ways }));
+  console.log(`  선로 ${tracks.length}개 (${tracks.map((t) => t.name).join(', ')})`);
+  return tracks;
+}
+
 // ---------- 게임 데이터로 바꿀 때 쓰는 규칙 ----------
 /** "교대(법원·검찰청)", "삼성(무역센터)역", "강남 2호선" → "교대", "삼성", "강남" */
 export const normStation = (n) =>
@@ -141,6 +164,7 @@ const RAIL_CLASSES = [
   [/누리로/, { key: '누리로', name: '누리로', color: '#e07c00', kmh: 70, headwayMin: 120, fareKmWon: 72, minFareWon: 2600 }],
 ];
 const GENERAL = RAIL_CLASSES.find(([, c]) => c.key === '무궁화')[1];
+export const GENERAL_TRAIN = GENERAL;
 function railLineInfo(rel) {
   const name = rel.name ?? '';
   // 북한 노선(영문 이름), 전철(수도권·부산 지하철 지역에서 따로 만든다), 공항철도는 뺀다

@@ -19,6 +19,6 @@ const NO_BUS = {
   normalizeRoute: () => ({ include: false, reason: '버스 없음' }),
   isVirtualStop: () => false,
 };
-const NO_SUBWAY = { name: null, none: true, collectStations: async () => ({ stations: [], exits: [] }), collectLines: async () => [] };
+const NO_SUBWAY = { name: null, none: true, collectStations: async () => ({ stations: [], exits: [] }), collectLines: async () => [], collectTracks: async () => [] };
 export const busSource = (region) => (region.bus ? pick(BUS, '버스', region.bus.source) : NO_BUS);
 export const subwaySource = (region) => (region.subway ? pick(SUBWAY, '지하철', region.subway.source) : NO_SUBWAY);

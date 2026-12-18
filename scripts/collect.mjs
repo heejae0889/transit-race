@@ -50,6 +50,17 @@ try {
     console.log('  받지 못했어요. 지하철을 탈 수 없는 데이터가 돼요. 나중에 다시 실행해 주세요.');
   }
 
+  // 선로 모양 (기차 지역만)
+  let railTracks = [];
+  if (region.subway?.trackLines?.length) {
+    console.log('6) 선로 모양');
+    railTracks = osmReachable ? await subway.collectTracks(region) : null;
+    if (!railTracks?.length) {
+      railTracks = previous?.railTracks ?? [];
+      console.log(`  받지 못해서, 예전에 받아 둔 선로 ${railTracks.length}개를 그대로 써요.`);
+    }
+  }
+
   const out = {
     region,
     area,
@@ -60,6 +71,7 @@ try {
     subwayStations: stations.stations,
     subwayExits: stations.exits,
     subwayLines: lines,
+    railTracks,
   };
   writeFileSync(paths.collected, JSON.stringify(out));
   console.log(`\n✓ 완료: ${paths.collected}`);

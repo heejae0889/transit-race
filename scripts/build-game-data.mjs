@@ -20,7 +20,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { distM, inBox, padBox, r1, r6 } from './lib/geo.mjs';
 import { loadRegion } from './lib/region.mjs';
 import { busSource } from './sources/index.mjs';
-import { lineInfo, normStation } from './sources/osm.mjs';
+import { GENERAL_TRAIN, lineInfo, normStation } from './sources/osm.mjs';
+import { railRoutesFromTracks } from './lib/rail-tracks.mjs';
 
 const { region, paths } = loadRegion();
 if (!existsSync(paths.collected)) {
@@ -179,6 +180,26 @@ for (const rel of lines ?? []) {
   const info = lineInfo(rel, region.subway?.city);
   if (info) addLine(info, rel.stops, rel.id, rel.points);
 }
+
+// 선로 모양으로 만든 일반열차 (운행 계통이 빠진 장항선·충북선 … 모든 역에 선다, 양방향)
+const trackRoutes = data.railTracks?.length ? railRoutesFromTracks(data.railTracks, [...stationById.values()].filter(inGame)) : [];
+trackRoutes.forEach((t, k) => {
+  const info = GENERAL_TRAIN;
+  subwayRoutes.push({
+    id: `train-${t.line}-${k}`,
+    mode: 'train',
+    name: `무궁화호 (${t.line})`,
+    color: info.color,
+    stopIds: t.stops,
+    segmentMin: t.km.map((km) => Math.max(1, r1((km / info.kmh) * 60))),
+    segmentKm: t.km,
+    headwayMin: info.headwayMin,
+    estimated: true,
+    fareKmWon: info.fareKmWon,
+    minFareWon: info.minFareWon,
+  });
+});
+if (trackRoutes.length) console.log(`  선로로 만든 일반열차: ${trackRoutes.length}개 (${[...new Set(trackRoutes.map((t) => t.line))].join(', ')})`);
 
 const exitStops = [];
 const exitSeen = new Set();
