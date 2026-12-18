@@ -111,7 +111,6 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
     setMapOpen(false);
     setState(createGame(makeProblem(seed), Date.now()));
   }, []);
-  const restartSame = useCallback(() => newGame(problem.seed ?? randomSeed()), [newGame, problem.seed]);
   const restartNew = useCallback(() => newGame(randomSeed()), [newGame]);
 
   useEffect(() => {
@@ -373,10 +372,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         />
       </div>
 
-      {/* 오른쪽 위: 목표 + 포기 */}
-      <p className="pointer-events-none absolute right-20 top-11 z-20 rounded-full bg-black/50 px-3 py-0.5 text-xs text-yellow-300 backdrop-blur">
-        목표: {problem.destinationName}
-      </p>
+      {/* 오른쪽 위: 포기 */}
       {!ended && (
         <button
           onClick={onGiveUp}
@@ -459,7 +455,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         (room ? (
           <MultiResult state={state} rows={room.rows} isHost={room.isHost} onNextRound={room.onNextRound} busy={room.nextRoundBusy} />
         ) : (
-          <ResultModal state={state} onSame={restartSame} onNew={restartNew} />
+          <ResultModal state={state} onNew={restartNew} />
         ))}
     </div>
   );
@@ -471,7 +467,7 @@ const fmtClock = (minuteOfDay: number) => {
 };
 
 /** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
-function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () => void; onNew: () => void }) {
+function ResultModal({ state, onNew }: { state: GameState; onNew: () => void }) {
   if (!isOver(state.phase)) return null;
   const at = state.phase.at;
   const real = (at - state.startedAt) / 1000;
@@ -501,16 +497,13 @@ function ResultModal({ state, onSame, onNew }: { state: GameState; onSame: () =>
         ))}
       </ol>
       <div className="flex gap-2">
-        <button onClick={onSame} className="flex-1 rounded-lg bg-neutral-700 py-3 font-semibold hover:bg-neutral-600">
-          같은 문제 다시
-        </button>
+        <Link href="/" className="flex-1 rounded-lg bg-neutral-700 py-3 text-center font-semibold hover:bg-neutral-600">
+          메인 화면으로
+        </Link>
         <button onClick={onNew} className="flex-1 rounded-lg bg-sky-600 py-3 font-semibold hover:bg-sky-500">
-          새 문제
+          다시 하기
         </button>
       </div>
-      <Link href="/" className="mt-2 block rounded-lg py-2 text-center text-sm text-neutral-400 hover:bg-neutral-800 hover:text-white">
-        메인 화면으로
-      </Link>
       {state.problem.seed !== undefined && <p className="mt-1 text-center text-[11px] text-neutral-500">문제 번호 {state.problem.seed}</p>}
     </Modal>
   );
