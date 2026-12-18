@@ -114,7 +114,9 @@ for (const r of data.busRoutes) {
     add(`참고: 게임에서 빼는 노선 (${rule.reason})`, { route: r.name });
     continue;
   }
-  if (!(r.headwayMin > 0 && r.headwayMin <= 120)) add('배차간격 없음·이상', { route: r.name, type: r.routeType, headwayMin: r.headwayMin });
+  // 배차간격이 아예 없는 출처(엑셀)는 종류별 기본값을 쓰므로 이상한 값만 본다
+  if (r.headwayMin !== null && r.headwayMin !== undefined && !(r.headwayMin > 0 && r.headwayMin <= 120))
+    add('배차간격 이상', { route: r.name, type: r.routeType, headwayMin: r.headwayMin });
   const seqs = r.stops.map((s) => s.seq);
   for (let i = 1; i < seqs.length; i++) {
     if (seqs[i] === seqs[i - 1]) add('정류장 순번 중복', { route: r.name, seq: seqs[i] });

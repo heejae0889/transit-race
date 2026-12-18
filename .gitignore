@@ -46,3 +46,6 @@ next-env.d.ts
 
 # 수집한 원본 응답 (다시 받을 수 있음)
 /data/raw/
+
+# 서울 전체 게임 데이터는 커서 저장소에 넣지 않는다 (npm run data:upload 로 DB에 올린다)
+/src/game/data/regions/seoul.json

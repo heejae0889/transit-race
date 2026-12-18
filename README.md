@@ -39,7 +39,11 @@ npm run dev                  # http://localhost:3000
 
 ## DB 만들기
 
-Supabase 대시보드 > SQL Editor에 `supabase/migrations/0001_init.sql` 내용을 붙여 넣고 실행한다.
+게임 데이터(지역별 정류장·노선)는 Supabase에 둔다. Supabase 대시보드 > SQL Editor에 `supabase/migrations/0002_game_data.sql` 내용을 붙여 넣고 실행한다.
+(`0001_init.sql`은 나중 기능용 초안이라 지금은 실행하지 않아도 된다.)
+
+게임은 시작할 때 `game_region_data('seoul')`로 서울 데이터를 한 번에 받고, 브라우저에 판(generated_at)별로 저장해 둔다.
+DB에 표나 지역이 아직 없으면 앱에 들어 있는 강남 데이터(`src/game/data/regions/seoul-gangnam.json`)를 쓴다.
 
 ## 원칙
 
@@ -50,8 +54,8 @@ Supabase 대시보드 > SQL Editor에 `supabase/migrations/0001_init.sql` 내용
 ## 데이터 출처
 
 - 지하철역·출구 좌표, 노선별 역 순서: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)
-- 버스 정류장·노선: 서울특별시 정류소정보조회·노선정보조회 (공공데이터포털)
-- 미니맵 지도: © OpenStreetMap contributors
+- 버스 정류장·노선: 서울특별시 정류소정보조회·노선정보조회 (공공데이터포털), 서울시 버스노선별 정류소 정보 (서울 열린데이터광장, 공공누리 1유형)
+- 지도: OpenFreeMap © OpenMapTiles, © OpenStreetMap contributors
 
 ## 데이터 수집
 
@@ -62,6 +66,15 @@ npm run data:collect   # 버스(지역 설정의 출처) + OpenStreetMap(지하�
 npm run data:check     # 이상한 데이터 검사 → data/regions/<id>/check-report.json
 npm run data:build     # 게임 데이터로 변환 → src/game/data/regions/<id>.json
 npm run data:all       # 위 세 개를 한 번에
+npm run data:upload    # 게임 데이터를 Supabase에 올리기 (.env.local 의 SUPABASE_SERVICE_ROLE_KEY 필요)
+```
+
+서울 전체(`--region seoul`)는 버스를 API 대신 엑셀로 받는다. [서울 열린데이터광장 OA-1095](https://data.seoul.go.kr/dataList/OA-1095/F/1/datasetView.do)에서
+`서울시버스노선별정류소정보(날짜).xlsx`를 받아 `data/raw/seoul-bus-route-stops.xlsx`로 두고:
+
+```
+npm run data:all -- --region seoul
+npm run data:upload -- --region seoul
 ```
 
 - 받은 원본 응답은 `data/raw/`에 저장돼서(올라가지 않음) 다시 실행하면 이어서 진행한다.

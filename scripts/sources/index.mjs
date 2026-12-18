@@ -1,8 +1,9 @@
 // 출처 등록: regions/<id>.json 의 bus.source / subway.source 이름 → 모듈
 import * as seoulBus from './seoul-bus.mjs';
+import * as seoulXlsx from './seoul-xlsx.mjs';
 import * as osm from './osm.mjs';
 
-const BUS = { seoul: seoulBus };
+const BUS = { seoul: seoulBus, 'seoul-xlsx': seoulXlsx };
 const SUBWAY = { osm };
 
 function pick(table, kind, id) {
