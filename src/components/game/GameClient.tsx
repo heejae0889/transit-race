@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import ChatPanel, { type ChatLine } from './ChatPanel';
 import {
   addPin,
   approachHint,
@@ -31,7 +32,7 @@ import {
 import { distanceMeters, type LatLng } from '@/game/geo';
 import { isFacing } from '@/game/rules';
 import type { DataStop } from '@/game/sampleData';
-import type { PlayerResult } from '@/multiplayer/room';
+import type { ChatMsg, PlayerResult } from '@/multiplayer/room';
 import { randomSeed } from '@/game/problem';
 import { makeProblem, problemHasRoadview, rememberSeed, seedFromUrl } from './problemSetup';
 import { GANGNAM_DATA } from '@/game/data/gangnam';
@@ -89,6 +90,10 @@ export type RoomProps = {
   opponents: { id: string; name: string; position: LatLng }[];
   /** 내 위치를 방에 알린다 */
   onPosition: (lat: number, lng: number) => void;
+  myId: string;
+  chat: ChatMsg[];
+  /** 채팅 보내기 (system이면 "○○님이 …" 알림) */
+  onChat: (text: string, system?: boolean) => void;
 };
 
 export default function GameClient({ room }: { room?: RoomProps } = {}) {
@@ -204,6 +209,8 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
   // Tab: 큰 지도 열기/닫기, Esc: 닫기
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && e.key !== 'Tab') return;
       if (e.key === 'Tab') {
         e.preventDefault();
         setMapOpen((o) => !o);
@@ -220,9 +227,42 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
     const id = setTimeout(() => setLastRide(null), 4000);
     return () => clearTimeout(id);
   }, [lastRide]);
-  const onGiveUp = useCallback(() => {
-    if (window.confirm('포기할까요? 지금 위치에서 "도착 못 함"으로 끝나요.')) setState((s) => (s ? giveUp(s, Date.now()) : s));
+  // 채팅: 방 채팅 + 나에게만 보이는 줄(혼자 하기 채팅, 명령어 안내)
+  const [localLines, setLocalLines] = useState<ChatLine[]>([]);
+  const addLocal = useCallback((line: Omit<ChatLine, 'id' | 'at'>) => {
+    const at = Date.now();
+    setLocalLines((prev) => [...prev, { ...line, at, id: `local-${at}-${prev.length}` }].slice(-50));
   }, []);
+  const roomChat = room?.chat;
+  const myId = room?.myId;
+  const chatLines = useMemo(() => {
+    const fromRoom: ChatLine[] = (roomChat ?? []).map((m) => ({
+      id: m.id,
+      at: m.at,
+      text: m.text,
+      name: m.name,
+      mine: m.from === myId,
+      system: m.system,
+    }));
+    return [...fromRoom, ...localLines].sort((a, b) => a.at - b.at);
+  }, [roomChat, myId, localLines]);
+  const sendChat = room?.onChat;
+  const onChatSubmit = useCallback(
+    (text: string) => {
+      if (text.startsWith('/')) {
+        const cmd = text.slice(1).trim();
+        if (cmd === '항복') {
+          const s = stateRef.current;
+          if (!s || isOver(s.phase)) addLocal({ hint: true, text: '이미 끝난 판이에요.' });
+          else setState(giveUp(s, Date.now()));
+        } else addLocal({ hint: true, text: `'${text}'는 없는 명령어예요. 쓸 수 있는 명령어: /항복` });
+        return;
+      }
+      if (sendChat) sendChat(text);
+      else addLocal({ mine: true, name: '나', text });
+    },
+    [sendChat, addLocal],
+  );
 
   useEffect(() => {
     if (!notice) return;
@@ -372,15 +412,6 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         />
       </div>
 
-      {/* 오른쪽 위: 포기 */}
-      {!ended && (
-        <button
-          onClick={onGiveUp}
-          className="absolute right-4 top-10 z-20 rounded-full bg-black/50 px-3 py-1 text-xs text-white/70 backdrop-blur hover:bg-black/70 hover:text-white"
-        >
-          포기
-        </button>
-      )}
 
       {/* 방금 탄 대중교통 */}
       {lastRide && (
@@ -393,6 +424,15 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
             <span className="text-amber-300">벌점 +{lastRide.penaltySec}초</span>
           </p>
         </div>
+      )}
+
+      {/* 오른쪽 아래: 채팅 (/항복 으로 항복) */}
+      {!ended && ready && (
+        <ChatPanel
+          lines={chatLines}
+          onSubmit={onChatSubmit}
+          placeholder={room ? 'Enter로 채팅 · /항복 으로 항복' : '/항복 을 입력하면 항복해요'}
+        />
       )}
 
       {/* 아래 가운데: 정류장·역 근처에서 탑승 카드 */}
@@ -473,7 +513,7 @@ function ResultModal({ state, onNew }: { state: GameState; onNew: () => void }) 
   const real = (at - state.startedAt) / 1000;
   const arrived = state.phase.kind === 'arrived';
   const left = distanceMeters(state.position, state.problem.destination);
-  const title = arrived ? '도착!' : state.phase.kind === 'timeout' ? '시간 종료 · 도착 못 함' : '포기 · 도착 못 함';
+  const title = arrived ? '도착!' : state.phase.kind === 'timeout' ? '시간 종료 · 도착 못 함' : '항복 · 도착 못 함';
   return (
     <Modal title={title}>
       <p className="-mt-2 mb-3 text-sm text-neutral-400">{state.problem.title}</p>

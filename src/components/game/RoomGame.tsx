@@ -20,7 +20,7 @@ function useNow(ms: number) {
 
 export default function RoomGame({ code }: { code: string }) {
   const room = useRoom(code);
-  const { snap, meta, myId, isHost, startRound, reportResult, positions, sendPosition } = room;
+  const { snap, meta, myId, isHost, startRound, reportResult, positions, sendPosition, chat, sendChat } = room;
   const [busy, setBusy] = useState(false);
 
   const round = meta.round;
@@ -86,7 +86,17 @@ export default function RoomGame({ code }: { code: string }) {
       setBusy(false);
     }
   }, [startRound]);
-  const onFinish = useCallback((r: PlayerResult) => reportResult(r), [reportResult]);
+  const onFinish = useCallback(
+    (r: PlayerResult) => {
+      reportResult(r);
+      // 채팅창에 알림: "○○님이 항복했어요" 등
+      if (r.wonByForfeit) sendChat('기권승했어요', true);
+      else if (r.arrived) sendChat(`도착했어요 · 기록 ${r.recordSec.toFixed(1)}초`, true);
+      else if (r.gaveUp) sendChat('항복했어요', true);
+      else sendChat('시간 안에 도착하지 못했어요', true);
+    },
+    [reportResult, sendChat],
+  );
 
   // 게임 화면에 넘길 방 정보: 내용이 바뀔 때만 새로 만든다 (게임 화면이 쓸데없이 다시 그려지지 않게)
   const roomProps = useMemo(
@@ -104,9 +114,12 @@ export default function RoomGame({ code }: { code: string }) {
             autoWin,
             opponents,
             onPosition: sendPosition,
+            myId,
+            chat,
+            onChat: sendChat,
           }
         : null,
-    [round, isHost, rows, onFinish, start, busy, autoWin, opponents, sendPosition],
+    [round, isHost, rows, onFinish, start, busy, autoWin, opponents, sendPosition, myId, chat, sendChat],
   );
 
   if (room.status === 'connecting') return <Center>방에 들어가는 중…</Center>;

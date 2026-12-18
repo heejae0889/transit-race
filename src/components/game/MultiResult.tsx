@@ -99,14 +99,14 @@ function StatusLine({ r }: { r: PlayerResult }) {
   return (
     <p className="mt-2 text-lg">
       {r.wonByForfeit ? (
-        <>상대가 모두 나가거나 포기해서 이겼어요</>
+        <>상대가 모두 나가거나 항복해서 이겼어요</>
       ) : r.arrived ? (
         <>
           도착 · <b>{fmtSec(r.recordSec)}</b>
         </>
       ) : (
         <>
-          {r.gaveUp ? '포기' : '시간 종료'} · 도착지까지 <b>{fmtM(r.remainingM)}</b> 남음
+          {r.gaveUp ? '항복' : '시간 종료'} · 도착지까지 <b>{fmtM(r.remainingM)}</b> 남음
         </>
       )}
     </p>
@@ -170,5 +170,5 @@ function headline(r: RankRow): string {
   if (!r.result) return '달리는 중…';
   if (r.result.wonByForfeit) return '기권승';
   if (r.result.arrived) return fmtSec(r.result.recordSec);
-  return `${r.result.gaveUp ? '포기' : '시간 종료'} · ${fmtM(r.result.remainingM)} 남음`;
+  return `${r.result.gaveUp ? '항복' : '시간 종료'} · ${fmtM(r.result.remainingM)} 남음`;
 }

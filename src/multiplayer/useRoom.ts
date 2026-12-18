@@ -7,6 +7,8 @@ import {
   myPlayerId,
   transportKind,
   snapshot,
+  CHAT_MAX_LEN,
+  type ChatMsg,
   type PlayerMeta,
   type PlayerResult,
   type PositionMsg,
@@ -43,6 +45,8 @@ export function useRoom(code: string) {
   const [everSeen, setEverSeen] = useState<Record<string, RoomPlayer>>({});
   // 상대들의 마지막 실시간 위치
   const [positions, setPositions] = useState<Record<string, PositionMsg>>({});
+  // 채팅 (최근 100줄)
+  const [chat, setChat] = useState<ChatMsg[]>([]);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [error, setError] = useState<string | null>(null);
   const transport = useRef<RoomTransport | null>(null);
@@ -61,7 +65,9 @@ export function useRoom(code: string) {
     };
     const onPosition = (p: PositionMsg) =>
       setPositions((prev) => (prev[p.id] && prev[p.id].at >= p.at ? prev : { ...prev, [p.id]: p }));
-    t.connect(metaRef.current, onChange, onPosition)
+    const onChat = (m: ChatMsg) =>
+      setChat((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m].slice(-100)));
+    t.connect(metaRef.current, { onChange, onPosition, onChat })
       .then(() => setStatus('connected'))
       .catch((e: Error) => {
         setStatus('error');
@@ -136,8 +142,30 @@ export function useRoom(code: string) {
     [myId],
   );
 
+  // 채팅 보내기. system이면 "○○님이 …" 알림 (text는 이름 뒤에 붙는 말)
+  const sendChat = useCallback(
+    (text: string, system = false) => {
+      const t = text.trim().slice(0, CHAT_MAX_LEN);
+      if (!t) return;
+      const name = metaRef.current.name;
+      const m: ChatMsg = {
+        id: `${myId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        from: myId,
+        name,
+        text: system ? `${name}님이 ${t}` : t,
+        at: Date.now(),
+        ...(system ? { system: true } : {}),
+      };
+      setChat((prev) => [...prev, m].slice(-100)); // 내 메시지는 나에게 다시 오지 않는다
+      transport.current?.sendChat(m);
+    },
+    [myId],
+  );
+
   return {
     myId,
+    chat,
+    sendChat,
     positions,
     sendPosition,
     meta,

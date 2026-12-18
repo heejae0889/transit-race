@@ -332,7 +332,7 @@ export function finishSummary(state: GameState) {
 /** 포기: 그 자리에서 '도착 못 함'으로 끝낸다 */
 export function giveUp(state: GameState, now: number): GameState {
   if (isOver(state.phase)) return state;
-  return { ...state, phase: { kind: 'gave_up', at: now }, log: [...state.log, { at: now, text: '포기' }] };
+  return { ...state, phase: { kind: 'gave_up', at: now }, log: [...state.log, { at: now, text: '항복' }] };
 }
 
 /** 멀티플레이: 같이 출발한 상대가 모두 나가거나 포기하면, 아직 달리는 나는 그 자리에서 이긴다 */
@@ -341,7 +341,7 @@ export function winByForfeit(state: GameState, now: number): GameState {
   return {
     ...state,
     phase: { kind: 'won_by_forfeit', at: now },
-    log: [...state.log, { at: now, text: '상대가 모두 나가거나 포기해서 승리' }],
+    log: [...state.log, { at: now, text: '상대가 모두 나가거나 항복해서 승리' }],
   };
 }
 
