@@ -11,7 +11,7 @@ const W = 290;
 const H = 180;
 const PAD_TOP = 70; // 내 위치를 아래쪽에 두기 (GTA처럼 앞쪽이 더 많이 보이게)
 const ZOOM = 16.3;
-const EDGE = 10; // 테두리 안쪽 여백 (px)
+const EDGE = 13; // 테두리 안쪽 여백 (px). 테두리에 붙는 표시가 잘리지 않을 만큼
 
 // 미니맵 위에서 내 위치(화살표)의 화면 좌표
 const CX = W / 2;
@@ -105,14 +105,17 @@ function Radar(p: Props) {
 }
 
 function TargetIcon({ kind, x, y, edge }: { kind: RadarTarget['kind']; x: number; y: number; edge: boolean }) {
-  const size = edge ? 10 : 14;
+  // 지도 밖(테두리에 붙은) 표시는 더 크고 진하게: 작은 미니맵 가장자리에서도 눈에 띄게
+  const size = edge ? 18 : 14;
+  const bw = edge ? 3 : 2;
+  const glow = edge ? ', 0 0 6px 2px rgba(0,0,0,0.55)' : '';
   const style: React.CSSProperties =
     kind === 'destination'
-      ? { width: size, height: size, background: '#facc15', border: '2px solid #111', transform: 'translate(-50%,-50%) rotate(45deg)' }
+      ? { width: size, height: size, background: '#facc15', border: `${bw}px solid #111`, transform: 'translate(-50%,-50%) rotate(45deg)', boxShadow: `0 0 0 0 transparent${glow}` }
       : kind === 'opponent'
-        ? { width: size, height: size, background: '#f43f5e', border: '2px solid #fff', borderRadius: '50%', transform: 'translate(-50%,-50%)', boxShadow: '0 0 0 2px rgba(244,63,94,0.35)' }
-        : { width: size, height: size, background: '#a855f7', border: '2px solid #fff', borderRadius: '50%', transform: 'translate(-50%,-50%)' };
-  return <div className="absolute" style={{ left: x, top: y, opacity: edge ? 0.85 : 1, ...style }} />;
+        ? { width: size, height: size, background: '#f43f5e', border: `${bw}px solid #fff`, borderRadius: '50%', transform: 'translate(-50%,-50%)', boxShadow: `0 0 0 2px rgba(244,63,94,0.35)${glow}` }
+        : { width: size, height: size, background: '#a855f7', border: `${bw}px solid #fff`, borderRadius: '50%', transform: 'translate(-50%,-50%)', boxShadow: `0 0 0 0 transparent${glow}` };
+  return <div className="absolute" style={{ left: x, top: y, zIndex: edge ? 2 : 1, ...style }} />;
 }
 
 export type HudProps = Pick<Props, 'timerStart' | 'timerLimitSec' | 'timerEnd' | 'money' | 'budget' | 'progress' | 'others'>;
