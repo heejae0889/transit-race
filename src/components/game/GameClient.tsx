@@ -252,13 +252,13 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
   const onChatSubmit = useCallback(
     (text: string) => {
       if (text.startsWith('/')) {
-        const cmd = text.slice(1).trim();
-        if (cmd === '항복') {
+        const cmd = text.slice(1).trim().toLowerCase();
+        if (SURRENDER_COMMANDS.has(cmd)) {
           const s = stateRef.current;
           if (!s || isOver(s.phase)) addLocal({ hint: true, text: '이미 끝난 판이에요.' });
           else setState(giveUp(s, Date.now()));
-        }
-        return; // 다른 명령어는 아무 일도 하지 않는다
+        } else addLocal({ hint: true, text: '사용할 수 없는 명령어입니다.' });
+        return;
       }
       if (sendChat) sendChat(text);
       else addLocal({ mine: true, name: '나', text });
@@ -506,6 +506,9 @@ const fmtClock = (minuteOfDay: number) => {
   const m = Math.floor(minuteOfDay) % (24 * 60);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 };
+
+/** 항복 명령어 (/항복). 한글 자판을 영어로 친 것(gkdqhr = 항복, vhrl = 포기)도 받는다 */
+const SURRENDER_COMMANDS = new Set(['항복', 'gkdqhr', '포기', 'vhrl', 'gg', 'ff', 'surrender', 'giveup']);
 
 /** 결과: 기록 = 실제 시간 + 대중교통 벌점. 도착 못 했으면 남은 거리 */
 function ResultModal({ state, onNew }: { state: GameState; onNew: () => void }) {
