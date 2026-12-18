@@ -17,12 +17,14 @@ import {
 import { makeTransport, myPlayerId, newRoomCode, type ChatMsg, type MatchPlan, type PlayerMeta, type RoomPlayer } from '@/multiplayer/room';
 import { loadName } from '@/multiplayer/useRoom';
 import { pickPlayableSeed } from './problemSetup';
+import { useRegionData } from './RegionDataProvider';
 
 /** 매칭된 방 주소: n = 인원, seed·start = 첫 판 문제와 출발 시각 (들어가자마자 그 판으로 시작) */
 export const matchRoomUrl = (m: MatchPlan) => `/play?room=${m.code}&n=${m.ids.length}&seed=${m.seed}&start=${m.startAt}`;
 
 export default function MatchQueue() {
   // 대기열에서는 들어올 때마다 새 ID를 쓴다: 전에 들어왔다 나간 내 흔적(옛 매칭)과 섞이지 않게
+  const data = useRegionData();
   const [queueId] = useState(() => `${myPlayerId()}-${Math.random().toString(36).slice(2, 7)}`);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   // 대기 명단이 2명 이상이 된 시각 (그때부터 조금 더 모은다)
@@ -89,7 +91,7 @@ export default function MatchQueue() {
   useEffect(() => {
     if (status !== 'waiting' || mineCode || planning.current) return;
     const waiting = waitingPlayers(players);
-    if (waiting.length >= 2 && waiting[0].id === queueId && !seedPick.current) seedPick.current = pickPlayableSeed();
+    if (waiting.length >= 2 && waiting[0].id === queueId && !seedPick.current) seedPick.current = pickPlayableSeed(data);
     const ids = pickMatch(players, queueId, now, pairSince);
     if (!ids || !seedPick.current) return;
     planning.current = true;
@@ -102,7 +104,7 @@ export default function MatchQueue() {
       transport.current?.sendChat({ id: `match-${match.code}`, from: queueId, name: '', text: MATCH_MSG_PREFIX + JSON.stringify(match), at: Date.now() });
       setHeard(match);
     });
-  }, [players, now, queueId, status, pairSince, mineCode]);
+  }, [players, now, queueId, status, pairSince, mineCode, data]);
 
   const waitingCount = waitingPlayers(players).length;
   const left = pairSince === null ? 0 : Math.max(0, Math.ceil((MATCH_WAIT_MS - (now - pairSince)) / 1000));

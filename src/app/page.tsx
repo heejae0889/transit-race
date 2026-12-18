@@ -3,27 +3,12 @@ import "@fontsource/do-hyeon/400.css";
 import "@fontsource/gothic-a1/400.css";
 import "@fontsource/gothic-a1/700.css";
 import "galmuri/dist/galmuri.css";
-import { GANGNAM_DATA as data } from "@/game/data/gangnam";
-import { distanceMeters } from "@/game/geo";
-import { generateProblem } from "@/game/problem";
+import { getFeatured } from "@/game/data/serverRegion";
 import s from "./home.module.css";
 import NameSign from "./NameSign";
 
 // 전광판에 띄울 문제 (실제 데이터로 서버에서 만든다. 게임 데이터는 이 페이지의 브라우저 코드에 실리지 않는다)
 const FEATURED_SEEDS = [1218, 3094, 2026];
-const featured = FEATURED_SEEDS.map((seed) => {
-  const p = generateProblem(data, data.region, seed, data.area);
-  const km = distanceMeters(p.start, p.destination) / 1000;
-  const from = p.title.split(" → ")[0];
-  return {
-    seed,
-    from,
-    to: p.destinationName,
-    km,
-    minutes: Math.round(p.timeLimitSec / 60),
-  };
-});
-const signProblem = featured[0];
 
 // 이 지역을 지나는 노선 색 (역 이름판 아래 띠)
 const BAND = [
@@ -35,13 +20,15 @@ const BAND = [
   "var(--lbd)",
 ];
 
-export default function Home() {
+export default async function Home() {
+  const { regionName, problems: featured } = await getFeatured(FEATURED_SEEDS);
+  const signProblem = featured[0];
   return (
     <main className={s.page}>
       <div className={s.inner}>
         <header className={s.topbar}>
           <strong>대중교통 레이스</strong>
-          <span className={s.service}>강남구 운행 중</span>
+          <span className={s.service}>{regionName} 운행 중</span>
         </header>
 
         <section className={s.sign} aria-label="대중교통 레이스">
@@ -68,7 +55,7 @@ export default function Home() {
 
         <div className={s.intro}>
           <p className={s.lede}>
-            실제 강남 거리를 걷고, 진짜 노선의 버스와 지하철을 갈아타서, 정해진
+            실제 {regionName} 거리를 걷고, 진짜 노선의 버스와 지하철을 갈아타서, 정해진
             곳에 먼저 닿는 사람이 이겨요.
           </p>
           <div className={s.actions}>
@@ -92,7 +79,7 @@ export default function Home() {
           <div className={s.boardScreen}>
             <div className={s.boardHead}>
               <span>곧 출발하는 문제</span>
-              <span>강남구</span>
+              <span>{regionName}</span>
             </div>
             {featured.map((f) => (
               <div key={f.seed} className={s.boardRow}>

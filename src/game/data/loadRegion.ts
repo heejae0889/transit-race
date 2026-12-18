@@ -1,0 +1,78 @@
+// 브라우저에서 지역 게임 데이터 받기
+//   1. DB(Supabase)에서 지역의 판(generated_at)만 먼저 묻는다 (작다)
+//   2. 브라우저에 같은 판이 저장돼 있으면 그것을 쓰고, 아니면 통째로 받아 저장한다
+//      (서울 전체는 몇 MB라서 판마다 한 번만 받는다)
+//   3. DB 설정이 없거나 DB에 그 지역이 아직 없으면 앱에 들어 있는 강남 데이터로 대신한다
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { REGION_ID, type RegionData } from './region';
+
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+const CACHE_NAME = 'transit-race-data';
+
+let client: SupabaseClient | null = null;
+const db = () =>
+  (client ??= createClient(URL, KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, storageKey: 'transit-race-data' },
+  }));
+
+/** 앱에 들어 있는 강남 데이터 (필요할 때만 내려받는 조각) */
+const bundled = async (): Promise<RegionData> => (await import('./gangnam')).GANGNAM_DATA;
+
+const cacheUrl = (id: string, version: string) => `/__region-data/${encodeURIComponent(id)}?v=${encodeURIComponent(version)}`;
+
+async function fromCache(id: string, version: string): Promise<RegionData | null> {
+  try {
+    const res = await (await caches.open(CACHE_NAME)).match(cacheUrl(id, version));
+    return res ? ((await res.json()) as RegionData) : null;
+  } catch {
+    return null; // 저장소를 못 쓰는 브라우저
+  }
+}
+
+async function toCache(id: string, version: string, data: RegionData) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    // 같은 지역의 옛 판은 지운다
+    for (const req of await cache.keys()) if (req.url.includes(`/__region-data/${encodeURIComponent(id)}?`)) await cache.delete(req);
+    await cache.put(cacheUrl(id, version), new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } }));
+  } catch {
+    /* 저장 못 해도 게임은 된다 */
+  }
+}
+
+const loading = new Map<string, Promise<RegionData>>();
+
+export function loadRegionData(id: string = REGION_ID): Promise<RegionData> {
+  let p = loading.get(id);
+  if (!p) {
+    p = load(id);
+    loading.set(id, p);
+    p.catch(() => loading.delete(id)); // 실패하면 다음에 다시 시도
+  }
+  return p;
+}
+
+async function load(id: string): Promise<RegionData> {
+  if (!URL || !KEY) return bundled();
+  const { data: row, error } = await db().from('game_regions').select('generated_at').eq('id', id).maybeSingle();
+  // 표가 아직 없으면(DB 준비 전) 앱에 들어 있는 데이터로. 그 밖의 오류는 다시 시도하게 한다
+  // (다른 데이터로 하면 같은 방 사람끼리 문제가 달라질 수 있어서)
+  if (error && (error.code === 'PGRST205' || error.code === '42P01' || /does not exist|Could not find the table/i.test(error.message))) {
+    console.warn('[transit-race] DB에 게임 데이터 표가 없어서 앱에 들어 있는 강남 데이터를 써요.');
+    return bundled();
+  }
+  if (error) throw new Error('게임 데이터를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.');
+  if (!row) {
+    console.warn(`[transit-race] DB에 '${id}' 지역 데이터가 없어서 앱에 들어 있는 강남 데이터를 써요.`);
+    return bundled();
+  }
+  const version = String(row.generated_at);
+  const cached = await fromCache(id, version);
+  if (cached) return cached;
+  const { data, error: e2 } = await db().rpc('game_region_data', { rid: id });
+  if (e2 || !data) throw new Error('게임 데이터를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.');
+  const region = data as RegionData;
+  await toCache(id, version, region);
+  return region;
+}

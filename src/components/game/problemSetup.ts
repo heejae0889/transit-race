@@ -1,5 +1,5 @@
 // 문제 고르기 (혼자 하기 · 멀티플레이 방장 공통)
-import { GANGNAM_DATA as data } from '@/game/data/gangnam';
+import type { RegionData } from '@/game/data/region';
 import type { LatLng } from '@/game/geo';
 import { generateProblem, randomSeed } from '@/game/problem';
 import type { Problem } from '@/game/sampleData';
@@ -20,7 +20,7 @@ export function seedFromUrl(search?: string): number {
   return Number.isInteger(v) && v >= 0 ? v : randomSeed();
 }
 
-export function makeProblem(seed: number): Problem {
+export function makeProblem(data: RegionData, seed: number): Problem {
   const p = generateProblem(data, data.region, seed, data.area);
   const at = devStart();
   return at ? { ...p, start: at } : p;
@@ -41,10 +41,10 @@ export async function problemHasRoadview(p: Problem): Promise<boolean> {
 }
 
 /** 로드뷰가 확인된 문제의 시드 (멀티플레이 방장이 모두에게 나눠 줄 문제) */
-export async function pickPlayableSeed(tries = 8): Promise<number> {
+export async function pickPlayableSeed(data: RegionData, tries = 8): Promise<number> {
   let seed = randomSeed();
   for (let i = 0; i < tries; i++) {
-    if (await problemHasRoadview(makeProblem(seed))) return seed;
+    if (await problemHasRoadview(makeProblem(data, seed))) return seed;
     seed = randomSeed();
   }
   return seed;

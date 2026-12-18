@@ -35,7 +35,8 @@ import type { DataStop } from '@/game/sampleData';
 import type { ChatMsg, PlayerResult } from '@/multiplayer/room';
 import { randomSeed } from '@/game/problem';
 import { makeProblem, problemHasRoadview, rememberSeed, seedFromUrl } from './problemSetup';
-import { GANGNAM_DATA } from '@/game/data/gangnam';
+import type { RegionData } from '@/game/data/region';
+import { useRegionData } from './RegionDataProvider';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
 import BigMap from './BigMap';
@@ -48,8 +49,7 @@ import MultiResult from './MultiResult';
 // 브라우저 전용 라이브러리(카카오 SDK)는 서버 렌더링에서 뺀다
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
 
-const data = GANGNAM_DATA;
-// 정류장·역·출구 마커. 정류장이 수백 개라 내 주변 것만 지도에 올린다.
+// 정류장·역·출구 마커. 정류장이 수천 개라 내 주변 것만 지도에 올린다.
 function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
   if (s.kind === 'subway_entrance')
     return { id: s.id, position: s.position, kind: exitKind, badge: exitKind === 'exit' ? s.exitNo : undefined, label: s.name };
@@ -57,8 +57,16 @@ function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
     return { id: s.id, position: s.position, kind: 'bus', label: s.arsId ? `${s.name} (${s.arsId})` : s.name };
   return { id: s.id, position: s.position, kind: 'subway', label: s.lines?.length ? `${s.name}역 (${s.lines.join('·')})` : `${s.name}역` };
 }
-const RADAR_MARKERS_ALL = data.stops.map((s) => stopMarker(s, 'exitDot'));
-const BIG_MARKERS_ALL = data.stops.map((s) => stopMarker(s, 'exit'));
+// 지역 데이터마다 한 번만 만든다
+const markerCache = new WeakMap<RegionData, { radar: MapMarker[]; big: MapMarker[] }>();
+function allMarkers(data: RegionData) {
+  let m = markerCache.get(data);
+  if (!m) {
+    m = { radar: data.stops.map((s) => stopMarker(s, 'exitDot')), big: data.stops.map((s) => stopMarker(s, 'exit')) };
+    markerCache.set(data, m);
+  }
+  return m;
+}
 /** 위치를 약 50m 단위로 묶어, 조금 움직일 때마다 마커를 다시 고르지 않게 한다 */
 const cellOf = (p: LatLng) => `${Math.round(p.lat * 2000)}:${Math.round(p.lng * 2000)}`;
 function nearbyMarkers(all: MapMarker[], center: LatLng, radiusM: number, keep?: (m: MapMarker) => boolean) {
@@ -99,9 +107,10 @@ export type RoomProps = {
 };
 
 export default function GameClient({ room, seed }: { room?: RoomProps; seed?: number } = {}) {
+  const data = useRegionData();
   // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
   const [state, setState] = useState<GameState | null>(() =>
-    room ? createGame(makeProblem(room.seed), room.startAt) : createGame(makeProblem(seed ?? seedFromUrl()), Date.now()),
+    room ? createGame(makeProblem(data, room.seed), room.startAt) : createGame(makeProblem(data, seed ?? seedFromUrl()), Date.now()),
   );
   const problem = (state as GameState).problem;
   const useKakao = Boolean(KAKAO_JS_KEY);
@@ -116,8 +125,8 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
   const newGame = useCallback((seed: number) => {
     setLastRide(null);
     setMapOpen(false);
-    setState(createGame(makeProblem(seed), Date.now()));
-  }, []);
+    setState(createGame(makeProblem(data, seed), Date.now()));
+  }, [data]);
   const restartNew = useCallback(() => newGame(randomSeed()), [newGame]);
 
   useEffect(() => {
@@ -167,7 +176,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
       100,
     );
     return () => clearInterval(id);
-  }, []);
+  }, [data]);
 
   // ---- 변하지 않는 콜백 (자식 컴포넌트가 불필요하게 다시 그려지지 않도록) ----
   const onMoved = useCallback((pos: LatLng) => setState((s) => (s ? setPosition(s, pos, Date.now()) : s)), []);
@@ -206,7 +215,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
       setState(r.state);
       setLastRide(r.ride);
     } else setNotice(r.reason);
-  }, []);
+  }, [data]);
 
   // Tab: 큰 지도 열기/닫기, Esc: 닫기
   useEffect(() => {
@@ -284,7 +293,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
   // 가까운 정류장·출구의 노선 (위치가 바뀔 때만 계산)
   const nearOptions = useMemo(
     () => (phaseKind === 'walking' ? boardingOptions(position, data) : []),
-    [phaseKind, position],
+    [phaseKind, position, data],
   );
   // 그중 지금 바라보는 쪽에 있는 것만 카드로 보여 준다
   const facingKey = nearOptions
@@ -295,7 +304,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
   const headingBucket = Math.round((state?.heading ?? 0) / 5) * 5;
   const hint = useMemo(
     () => (phaseKind === 'walking' ? approachHint(position, headingBucket, data) : null),
-    [phaseKind, position, headingBucket],
+    [phaseKind, position, headingBucket, data],
   );
   const options = useMemo(
     () => nearOptions.filter((o) => facingKey.split('|').includes(`${o.route.id}:${o.direction}:${o.stop.id}`)),
@@ -307,9 +316,10 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
   // 미니맵: 역·정류장은 지도 마커로, 도착지·핑은 범위 밖이면 테두리에 붙는 표시로 그린다
   const cell = cellOf(position);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 50m 칸이 바뀔 때만 다시 고른다
-  const radarStops = useMemo(() => nearbyMarkers(RADAR_MARKERS_ALL, position, 500), [cell]);
+  const radarStops = useMemo(() => nearbyMarkers(allMarkers(data).radar, position, 500), [cell, data]);
+  // 큰 지도: 주변 1.5km의 정류장·출구 + 지하철역은 전부
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bigStops = useMemo(() => nearbyMarkers(BIG_MARKERS_ALL, position, 1500, (m) => m.kind !== 'bus'), [cell]);
+  const bigStops = useMemo(() => nearbyMarkers(allMarkers(data).big, position, 1500, (m) => m.kind === 'subway'), [cell, data]);
   const radarMarkers: MapMarker[] = useMemo(
     () => [...radarStops, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
     [radarStops, position, heading],
@@ -563,7 +573,8 @@ const TransferList = memo(function TransferList({
   fromRouteId?: string;
   onBoard: (o: BoardingOption, toIndex: number) => void;
 }) {
-  const opts = useMemo(() => transferOptions(stationId, data, fromRouteId), [stationId, fromRouteId]);
+  const data = useRegionData();
+  const opts = useMemo(() => transferOptions(stationId, data, fromRouteId), [stationId, fromRouteId, data]);
   if (!opts.length) return null;
   return (
     <div className="mb-4">

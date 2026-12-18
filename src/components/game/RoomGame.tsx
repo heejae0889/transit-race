@@ -8,6 +8,7 @@ import { transportKind, type PlayerResult } from '@/multiplayer/room';
 import { useRoom } from '@/multiplayer/useRoom';
 import GameClient, { type RankRow } from './GameClient';
 import { makeProblem, pickPlayableSeed } from './problemSetup';
+import { useRegionData } from './RegionDataProvider';
 
 /** 매칭된 방에서 아직 안 들어온 사람을 기다리는 시간 */
 const MATCH_JOIN_WAIT_MS = 6000;
@@ -31,6 +32,7 @@ export default function RoomGame({
   matchRound?: { seed: number; startAt: number } | null;
 }) {
   const room = useRoom(code, matchRound);
+  const data = useRegionData();
   const { snap, meta, myId, isHost, startRound, reportResult, positions, sendPosition, chat, sendChat } = room;
   const [busy, setBusy] = useState(false);
 
@@ -106,11 +108,11 @@ export default function RoomGame({
   const start = useCallback(async () => {
     setBusy(true);
     try {
-      startRound(await pickPlayableSeed());
+      startRound(await pickPlayableSeed(data));
     } finally {
       setBusy(false);
     }
-  }, [startRound]);
+  }, [startRound, data]);
   // 랜덤 매칭으로 모인 방: 방장이 모두 들어오면 바로 출발한다.
   // 누가 안 들어오면 잠깐 기다렸다가, 2명 이상이면 있는 사람끼리 출발
   const present = snap.players.length;
@@ -186,7 +188,8 @@ function Center({ children }: { children: React.ReactNode }) {
 /** 출발 전 카운트다운: 화면 전체를 덮어서 미리 움직이지 못하게 한다. 시간은 이 컴포넌트만 센다 */
 function Countdown({ startAt, seed, players }: { startAt: number; seed: number; players: number }) {
   const now = useNow(200);
-  const title = useMemo(() => makeProblem(seed).title, [seed]);
+  const data = useRegionData();
+  const title = useMemo(() => makeProblem(data, seed).title, [data, seed]);
   const n = Math.ceil((startAt - now) / 1000);
   if (n <= 0) return null;
   return (

@@ -1,0 +1,26 @@
+{
+  "id": "seoul",
+  "name": "서울",
+  "description": "서울특별시 전체. bbox는 서울 경계의 사각 범위(데이터 수집용), area는 실제 경계선(수집할 때 OpenStreetMap에서 받는다. 문제의 출발지·도착지는 이 안에서만)",
+  "bbox": {
+    "minLat": 37.4285,
+    "maxLat": 37.7015,
+    "minLng": 126.7644,
+    "maxLng": 127.1838
+  },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "bus": {
+    "source": "seoul-xlsx",
+    "file": "data/raw/seoul-bus-route-stops.xlsx"
+  },
+  "subway": {
+    "source": "osm"
+  },
+  "fares": "capital",
+  "area": {
+    "name": "서울",
+    "osmRelation": 2297418,
+    "simplify": 0.0006
+  }
+}

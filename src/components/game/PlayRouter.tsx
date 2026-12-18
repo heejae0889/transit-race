@@ -10,6 +10,7 @@ import GameClient from './GameClient';
 import { seedFromUrl } from './problemSetup';
 import MatchQueue from './MatchQueue';
 import RoomGame from './RoomGame';
+import RegionDataProvider from './RegionDataProvider';
 
 type Route =
   | { kind: 'solo'; seed: number }
@@ -43,7 +44,15 @@ export default function PlayRouter({ search }: { search: string }) {
     url.searchParams.delete('seed');
     window.history.replaceState(null, '', url);
   }, [route]);
-  if (route.kind === 'match') return <MatchQueue />;
-  if (route.kind === 'room') return <RoomGame code={route.code} matchSize={route.matchSize} matchRound={route.matchRound} />;
-  return <GameClient seed={route.seed} />;
+  return (
+    <RegionDataProvider>
+      {route.kind === 'match' ? (
+        <MatchQueue />
+      ) : route.kind === 'room' ? (
+        <RoomGame code={route.code} matchSize={route.matchSize} matchRound={route.matchRound} />
+      ) : (
+        <GameClient seed={route.seed} />
+      )}
+    </RegionDataProvider>
+  );
 }

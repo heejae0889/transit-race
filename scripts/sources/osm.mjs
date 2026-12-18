@@ -45,7 +45,7 @@ export async function collectStations(region) {
 
 /** 노선별 역 순서 (운행 계통마다 하나). 실패하면 [] */
 export async function collectLines(region) {
-  const q = `[out:json][timeout:90];rel["route"~"^(subway|train|light_rail)$"](${overpassBbox(region.bbox)})->.r;.r out body;node(r.r);out body;`;
+  const q = `[out:json][timeout:180];rel["route"~"^(subway|train|light_rail)$"](${overpassBbox(region.bbox)})->.r;.r out body;node(r.r);out body;`;
   const body = await overpass('osmLines', q);
   if (!body) return [];
   const nodes = new Map(body.elements.filter((e) => e.type === 'node').map((e) => [e.id, e]));
@@ -76,23 +76,38 @@ export const normStation = (n) =>
 const LINE_STYLE = {
   '1': '#0052a4', '2': '#00a84d', '3': '#ef7c1c', '4': '#00a5de', '5': '#996cac', '6': '#cd7c2f', '7': '#747f00',
   '8': '#e6186c', '9': '#bdb092', 신분당: '#d4003b', 수인분당: '#f5a200',
+  경의중앙: '#77c4a3', 공항철도: '#0090d2', 경춘: '#0c8e72', 우이신설: '#b7c452', 신림: '#6789ca', 서해: '#8fc31f', 'GTX-A': '#9a6292',
 };
 // 노선별 배차(분) — 시간표 연결 전 추정값. 급행은 일반보다 드물다
-const LINE_HEADWAY = { '2': 3, '3': 5, '7': 5, '9': 7, 신분당: 5, 수인분당: 7, '9 급행': 8, '수인분당 급행': 30 };
+const LINE_HEADWAY = {
+  '1': 6, '2': 3, '3': 5, '4': 5, '5': 5, '6': 7, '7': 5, '8': 6, '9': 7, 신분당: 5, 수인분당: 7,
+  경의중앙: 15, 공항철도: 10, 경춘: 20, 우이신설: 5, 신림: 5, 서해: 20, 'GTX-A': 10,
+  '9 급행': 8, '수인분당 급행': 30, '1 급행': 20, '경의중앙 급행': 30, '공항철도 급행': 40,
+};
+// 이름으로 알아보는 노선 (숫자 호선이 아닌 것). 위에서부터 먼저 맞는 것
+const NAMED_LINES = [
+  [/신분당/, '신분당'],
+  [/수인|분당/, '수인분당'],
+  [/경의|중앙선/, '경의중앙'],
+  [/공항철도|AREX/i, '공항철도'],
+  [/경춘/, '경춘'],
+  [/우이신설/, '우이신설'],
+  [/신림/, '신림'],
+  [/서해/, '서해'],
+  [/GTX[- ]?A/i, 'GTX-A'],
+];
 
 /** OSM 노선 관계 → { key, name, color, headwayMin } (모르는 노선은 null) */
 export function lineInfo(rel) {
   const txt = `${rel.ref ?? ''} ${rel.name ?? ''}`;
   const express = /급행/.test(rel.name ?? '') ? ' 급행' : '';
-  let base = null;
-  if (/신분당/.test(txt)) base = '신분당';
-  else if (/수인|분당/.test(txt)) base = '수인분당';
-  else base = (txt.match(/(\d)\s*호선/) ?? String(rel.ref ?? '').match(/^(\d)$/))?.[1] ?? null;
+  let base = NAMED_LINES.find(([re]) => re.test(txt))?.[1] ?? null;
+  base ??= (txt.match(/(\d)\s*호선/) ?? String(rel.ref ?? '').match(/^(\d)$/))?.[1] ?? null;
   if (!base) return null;
   const key = base + express;
   return {
     key,
-    name: (/^\d$/.test(base) ? `${base}호선` : `${base}선`) + express,
+    name: (/^\d$/.test(base) ? `${base}호선` : /선$|철도|GTX/.test(base) ? base : `${base}선`) + express,
     color: LINE_STYLE[base] ?? rel.colour ?? '#888',
     headwayMin: LINE_HEADWAY[key] ?? 6,
   };

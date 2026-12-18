@@ -127,9 +127,9 @@ for (const r of data.busRoutes) {
     totalSegments++;
     if (isVirtual(a) || isVirtual(b)) continue;
     if (d < 40 && a.stationId !== b.stationId) add('정류장 사이가 너무 짧음 (<40m)', { route: r.name, from: a.name, to: b.name, distM: Math.round(d) });
-    // 시내버스(마을·간선·지선·순환)가 강남 안에서 1.5km 넘게 안 서는 건 이상하다. 광역·경기·공항 버스는 원래 멀다
+    // 시내버스(마을·간선·지선·순환)가 지역 안에서 1.5km 넘게 안 서는 건 이상하다. 광역·경기·공항 버스는 원래 멀다
     if (d > 1500 && CITY_TYPES.has(r.routeType) && (inRegion(a) || inRegion(b)))
-      add('시내버스 정류장 사이가 너무 김 (강남 안, >1.5km)', { route: r.name, from: a.name, to: b.name, distM: Math.round(d) });
+      add('시내버스 정류장 사이가 너무 김 (지역 안, >1.5km)', { route: r.name, from: a.name, to: b.name, distM: Math.round(d) });
   }
 }
 

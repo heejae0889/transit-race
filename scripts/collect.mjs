@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadEnv } from './lib/env.mjs';
-import { stats } from './lib/fetch.mjs';
+import { cachedFetch, stats } from './lib/fetch.mjs';
 import { loadRegion } from './lib/region.mjs';
 import { busSource, subwaySource } from './sources/index.mjs';
 
@@ -23,6 +23,7 @@ const started = Date.now();
 const b = region.bbox;
 console.log(`데이터 수집: ${region.name} (${region.id}) ${b.minLat}~${b.maxLat}, ${b.minLng}~${b.maxLng}`);
 try {
+  const area = await collectArea(region);
   const { busStops, busRoutes } = await bus.collect(region, env);
 
   console.log('4) 지하철역·출구');
@@ -50,6 +51,7 @@ try {
 
   const out = {
     region,
+    area,
     generatedAt: new Date().toISOString(),
     sources: { bus: bus.name, subway: stationSource },
     busStops,
@@ -67,4 +69,31 @@ try {
   console.error(`\n✗ 실패: ${e.message}`);
   console.error(`  (지금까지 API 호출 ${stats.calls}번. 받은 응답은 저장돼 있어서 다시 실행하면 이어서 진행돼요)`);
   process.exit(1);
+}
+
+/**
+ * 문제를 낼 실제 경계선. 지역 설정에 polygon이 있으면 그것을, osmRelation만 있으면 OpenStreetMap(Nominatim)에서 받는다
+ * 결과: { name, source, polygon: [[경도, 위도], ...] } 또는 null
+ */
+async function collectArea(region) {
+  const a = region.area;
+  if (!a) return null;
+  if (a.polygon) return a;
+  if (!a.osmRelation) return null;
+  console.log('0) 경계선');
+  const t = a.simplify ?? 0.0006;
+  const body = await cachedFetch(
+    'nominatimArea',
+    `https://nominatim.openstreetmap.org/lookup?osm_ids=R${a.osmRelation}&format=json&polygon_geojson=1&polygon_threshold=${t}`,
+    { headers: { 'User-Agent': 'transit-race-data/1.0 (https://github.com/heejae0889/transit-race)' } },
+  );
+  const g = body?.[0]?.geojson;
+  if (!g) throw new Error(`경계선(relation ${a.osmRelation})을 받지 못했어요`);
+  // 섬처럼 여러 조각이면 가장 큰 조각의 바깥 선
+  const rings = g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map((p) => p[0]) : [];
+  const ring = rings.sort((x, y) => y.length - x.length)[0];
+  if (!ring) throw new Error(`경계선 모양을 알 수 없어요 (${g.type})`);
+  const polygon = ring.map(([lng, lat]) => [Math.round(lng * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6]);
+  console.log(`  ${body[0].name}: 점 ${polygon.length}개`);
+  return { name: a.name, source: `© OpenStreetMap contributors (ODbL), relation ${a.osmRelation}, Nominatim 단순화(${t})`, polygon };
 }
