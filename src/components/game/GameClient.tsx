@@ -426,7 +426,7 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         </div>
       )}
 
-      {/* 오른쪽 아래: 채팅 (/항복 으로 항복) */}
+      {/* 오른쪽 가운데: 채팅 (/항복 으로 항복) */}
       {!ended && ready && (
         <ChatPanel
           lines={chatLines}
