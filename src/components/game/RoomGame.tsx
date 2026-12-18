@@ -7,8 +7,8 @@ import { rankPlayers } from '@/game/rules';
 import { transportKind, type PlayerResult } from '@/multiplayer/room';
 import { useRoom } from '@/multiplayer/useRoom';
 import GameClient, { type RankRow } from './GameClient';
-import { makeProblem, pickPlayableSeed } from './problemSetup';
-import { useRegionData } from './RegionDataProvider';
+import { pickPlayableSeed } from './problemSetup';
+import { LoadingScreen, useRound } from './RegionDataProvider';
 
 /** 매칭된 방에서 아직 안 들어온 사람을 기다리는 시간 */
 const MATCH_JOIN_WAIT_MS = 6000;
@@ -32,7 +32,6 @@ export default function RoomGame({
   matchRound?: { seed: number; startAt: number } | null;
 }) {
   const room = useRoom(code, matchRound);
-  const data = useRegionData();
   const { snap, meta, myId, isHost, startRound, reportResult, positions, sendPosition, chat, sendChat } = room;
   const [busy, setBusy] = useState(false);
 
@@ -108,11 +107,11 @@ export default function RoomGame({
   const start = useCallback(async () => {
     setBusy(true);
     try {
-      startRound(await pickPlayableSeed(data));
+      startRound(await pickPlayableSeed());
     } finally {
       setBusy(false);
     }
-  }, [startRound, data]);
+  }, [startRound]);
   // 랜덤 매칭으로 모인 방: 방장이 모두 들어오면 바로 출발한다.
   // 누가 안 들어오면 잠깐 기다렸다가, 2명 이상이면 있는 사람끼리 출발
   const present = snap.players.length;
@@ -159,7 +158,11 @@ export default function RoomGame({
     [round, isHost, rows, onFinish, start, busy, autoWin, opponents, sendPosition, myId, chat, sendChat, matchSize],
   );
 
+  // 이번 판의 문제와 주변 데이터 (카운트다운 동안 받는다)
+  const game = useRound(playing && round ? round.seed : null);
+
   if (room.status === 'connecting') return <Center>방에 들어가는 중…</Center>;
+
   if (room.status === 'error')
     return (
       <Center>
@@ -175,8 +178,12 @@ export default function RoomGame({
 
   return (
     <>
-      <GameClient key={round.no} room={roomProps!} />
-      <Countdown startAt={round.startAt} seed={round.seed} players={rows.length} />
+      {game.round ? (
+        <GameClient key={round.no} round={game.round} room={roomProps!} />
+      ) : (
+        <LoadingScreen text="문제를 불러오는 중…" error={game.error} onRetry={game.retry} />
+      )}
+      <Countdown startAt={round.startAt} title={game.round?.problem.title ?? null} players={rows.length} />
     </>
   );
 }
@@ -186,16 +193,14 @@ function Center({ children }: { children: React.ReactNode }) {
 }
 
 /** 출발 전 카운트다운: 화면 전체를 덮어서 미리 움직이지 못하게 한다. 시간은 이 컴포넌트만 센다 */
-function Countdown({ startAt, seed, players }: { startAt: number; seed: number; players: number }) {
+function Countdown({ startAt, title, players }: { startAt: number; title: string | null; players: number }) {
   const now = useNow(200);
-  const data = useRegionData();
-  const title = useMemo(() => makeProblem(data, seed).title, [data, seed]);
   const n = Math.ceil((startAt - now) / 1000);
   if (n <= 0) return null;
   return (
     <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/85 text-white">
       <p className="text-sm text-white/60">{players}명이 같이 출발해요</p>
-      <p className="mt-2 text-lg">{title}</p>
+      <p className="mt-2 text-lg">{title ?? '문제를 불러오는 중…'}</p>
       <p className="mt-6 text-8xl font-bold tabular-nums text-yellow-300">{n}</p>
     </div>
   );

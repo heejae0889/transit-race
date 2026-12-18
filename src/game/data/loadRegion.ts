@@ -4,7 +4,9 @@
 //      (서울 전체는 몇 MB라서 판마다 한 번만 받는다)
 //   3. DB 설정이 없거나 DB에 그 지역이 아직 없으면 앱에 들어 있는 강남 데이터로 대신한다
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { generateProblem } from '../problem';
 import { REGION_ID, type RegionData } from './region';
+import { fetchRound, type Round } from './rounds';
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
@@ -75,4 +77,30 @@ async function load(id: string): Promise<RegionData> {
   const region = data as RegionData;
   await toCache(id, version, region);
   return region;
+}
+
+// ---- 한 판 (문제 + 주변 데이터) ----
+
+const rounds = new Map<number, Promise<Round>>();
+
+/**
+ * 문제 번호의 판. 같은 번호는 한 번만 받는다 (카운트다운과 게임 화면이 같이 써도)
+ *  - DB에 전국 문제용 함수·구간이 있으면: 전국에서 고르고 주변 데이터만 받는다
+ *  - 아직 없으면: 예전처럼 지역 데이터를 통째로 받아 그 안에서 고른다 (DB 설정이 없으면 앱의 강남 데이터)
+ */
+export function loadRound(seed: number): Promise<Round> {
+  let p = rounds.get(seed);
+  if (!p) {
+    p = (async () => {
+      const fromDb = URL && KEY ? await fetchRound(db(), seed) : null;
+      if (fromDb) return fromDb;
+      const data = await loadRegionData();
+      return { problem: generateProblem(data, data.region, seed, data.area), data };
+    })();
+    rounds.set(seed, p);
+    p.catch(() => rounds.delete(seed));
+    // 오래된 판은 잊는다 (메모리)
+    if (rounds.size > 20) rounds.delete(rounds.keys().next().value as number);
+  }
+  return p;
 }

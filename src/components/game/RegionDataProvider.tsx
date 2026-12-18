@@ -1,51 +1,59 @@
 'use client';
 
-// 게임 화면 전체에 지역 데이터(정류장·노선)를 나눠 준다. 받는 동안은 불러오는 화면을 보여 준다
+// 게임 화면 안에서 지금 판의 게임 데이터(주변 정류장·노선)를 나눠 쓴다
 import { createContext, useContext, useEffect, useState } from 'react';
-import { loadRegionData } from '@/game/data/loadRegion';
 import type { RegionData } from '@/game/data/region';
+import type { Round } from '@/game/data/rounds';
+import { makeRound } from './problemSetup';
 
-const Ctx = createContext<RegionData | null>(null);
+export const RegionDataContext = createContext<RegionData | null>(null);
 
 export function useRegionData(): RegionData {
-  const d = useContext(Ctx);
-  if (!d) throw new Error('RegionDataProvider 안에서만 쓸 수 있어요');
+  const d = useContext(RegionDataContext);
+  if (!d) throw new Error('게임 화면 안에서만 쓸 수 있어요');
   return d;
 }
 
-export default function RegionDataProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<RegionData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** 문제 번호의 판을 받는다 (같은 번호는 한 번만 받는다) */
+export function useRound(seed: number | null) {
+  const [got, setGot] = useState<{ seed: number; round: Round } | null>(null);
+  const [error, setError] = useState<{ seed: number; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
-
   useEffect(() => {
+    if (seed === null) return;
     let alive = true;
-    loadRegionData()
-      .then((d) => alive && setData(d))
-      .catch((e: Error) => alive && setError(e.message));
+    makeRound(seed)
+      .then((round) => alive && setGot({ seed, round }))
+      .catch((e: Error) => alive && setError({ seed, message: e.message }));
     return () => {
       alive = false;
     };
-  }, [attempt]);
+  }, [seed, attempt]);
+  return {
+    round: got && got.seed === seed ? got.round : null,
+    error: error && error.seed === seed ? error.message : null,
+    retry: () => {
+      setError(null);
+      setAttempt((n) => n + 1);
+    },
+  };
+}
 
-  if (data) return <Ctx.Provider value={data}>{children}</Ctx.Provider>;
+/** 받는 중·실패 화면 */
+export function LoadingScreen({ text = '불러오는 중…', error, onRetry }: { text?: string; error?: string | null; onRetry?: () => void }) {
   return (
     <div className="flex h-screen flex-col items-center justify-center bg-black px-6 text-center text-white">
       {error ? (
         <>
           <p>{error}</p>
-          <button
-            onClick={() => {
-              setError(null);
-              setAttempt((n) => n + 1);
-            }}
-            className="mt-4 rounded-full border-2 border-white/30 px-5 py-2 hover:border-white/60"
-          >
-            다시 시도
-          </button>
+          {onRetry && (
+            <button onClick={onRetry} className="mt-4 rounded-full border-2 border-white/30 px-5 py-2 hover:border-white/60">
+              다시 시도
+            </button>
+          )}
         </>
       ) : (
-        <p className="text-sm text-white/70">게임 데이터를 불러오는 중…</p>
+        <p className="text-sm text-white/70">{text}</p>
       )}
     </div>
   );

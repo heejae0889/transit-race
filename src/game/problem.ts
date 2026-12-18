@@ -40,7 +40,7 @@ export const randomSeed = () => Math.floor(Math.random() * 1_000_000_000);
 type Region = { minLat: number; maxLat: number; minLng: number; maxLng: number };
 /** 실제 경계선 [경도, 위도] 목록. 있으면 출발지·도착지를 이 안에서만 고른다 */
 type Area = { polygon: [number, number][] } | null | undefined;
-type Segment = { a: LatLng; b: LatLng };
+export type Segment = { a: LatLng; b: LatLng };
 
 const segmentCache = new WeakMap<TransitData, Segment[]>();
 /** 지역 안의 시내·마을버스 정류장 사이 구간 (도로 위라고 볼 수 있는 곳) */
@@ -91,6 +91,38 @@ export function placeName(data: TransitData, p: LatLng): string {
   return best ? `${best.name.split('.')[0]} 근처` : '도착지';
 }
 
+/** 두 점이 정해진 뒤의 문제 (제한 시간·출발 시각·이름). rand는 같은 시드의 난수를 이어서 쓴다 */
+export function buildProblem(data: TransitData, seed: number, start: LatLng, destination: LatLng, rand: () => number): Problem {
+  const km = distanceMeters(start, destination) / 1000;
+  const R = PROBLEM_RULES;
+  const timeLimitSec = Math.min(R.timeMaxSec, Math.max(R.timeMinSec, Math.round((R.timeBaseSec + R.timePerKmSec * km) / 30) * 30));
+  const startMinute = R.earliestStart + Math.floor((rand() * (R.latestStart - R.earliestStart)) / 5) * 5;
+  const destinationName = placeName(data, destination);
+  return {
+    id: `random-${seed}`,
+    title: `${placeName(data, start)} → ${destinationName}`,
+    start,
+    destination,
+    destinationName,
+    startMinute,
+    budget: R.budget,
+    timeLimitSec,
+    seed,
+  };
+}
+
+/**
+ * DB가 고른 두 도로 구간(출발·도착)에서 문제 만들기 (전국 어디서나: DB가 문제 번호로 구간을 고른다)
+ * 구간 위의 점은 시드 난수로 정해서, 같은 번호면 누구에게나 같은 문제가 된다
+ */
+export function problemFromSegments(data: TransitData, seed: number, startSeg: Segment, destSeg: Segment): Problem {
+  const rand = rng(seed);
+  const start = pointOn(startSeg, rand);
+  const destination = pointOn(destSeg, rand);
+  return buildProblem(data, seed, start, destination, rand);
+}
+
+/** 지역 데이터를 통째로 가진 경우(앱에 들어 있는 강남 데이터 등): 그 안에서 문제를 고른다 */
 export function generateProblem(data: TransitData, region: Region, seed: number, area?: Area): Problem {
   const rand = rng(seed);
   const segs = roadSegments(data, region, area);
@@ -111,20 +143,5 @@ export function generateProblem(data: TransitData, region: Region, seed: number,
     if (d >= PROBLEM_RULES.minDistanceM && d <= PROBLEM_RULES.maxDistanceM) break;
     destination = pickPoint();
   }
-  const km = distanceMeters(start, destination) / 1000;
-  const R = PROBLEM_RULES;
-  const timeLimitSec = Math.min(R.timeMaxSec, Math.max(R.timeMinSec, Math.round((R.timeBaseSec + R.timePerKmSec * km) / 30) * 30));
-  const startMinute = R.earliestStart + Math.floor((rand() * (R.latestStart - R.earliestStart)) / 5) * 5;
-  const destinationName = placeName(data, destination);
-  return {
-    id: `random-${seed}`,
-    title: `${placeName(data, start)} → ${destinationName}`,
-    start,
-    destination,
-    destinationName,
-    startMinute,
-    budget: R.budget,
-    timeLimitSec,
-    seed,
-  };
+  return buildProblem(data, seed, start, destination, rand);
 }

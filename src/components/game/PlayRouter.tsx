@@ -6,11 +6,10 @@
 // /play?room=코드    → 그 방에 들어간다. n이 있으면 매칭된 방 (모두 들어오면 바로 출발)
 import { useEffect, useState } from 'react';
 import { isRoomCode, newRoomCode } from '@/multiplayer/room';
-import GameClient from './GameClient';
 import { seedFromUrl } from './problemSetup';
 import MatchQueue from './MatchQueue';
 import RoomGame from './RoomGame';
-import RegionDataProvider from './RegionDataProvider';
+import PracticeGame from './PracticeGame';
 
 type Route =
   | { kind: 'solo'; seed: number }
@@ -44,15 +43,7 @@ export default function PlayRouter({ search }: { search: string }) {
     url.searchParams.delete('seed');
     window.history.replaceState(null, '', url);
   }, [route]);
-  return (
-    <RegionDataProvider>
-      {route.kind === 'match' ? (
-        <MatchQueue />
-      ) : route.kind === 'room' ? (
-        <RoomGame code={route.code} matchSize={route.matchSize} matchRound={route.matchRound} />
-      ) : (
-        <GameClient seed={route.seed} />
-      )}
-    </RegionDataProvider>
-  );
+  if (route.kind === 'match') return <MatchQueue />;
+  if (route.kind === 'room') return <RoomGame code={route.code} matchSize={route.matchSize} matchRound={route.matchRound} />;
+  return <PracticeGame seed={route.seed} />;
 }

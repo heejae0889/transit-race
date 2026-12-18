@@ -1,7 +1,8 @@
 // 문제 고르기 (혼자 하기 · 멀티플레이 방장 공통)
-import type { RegionData } from '@/game/data/region';
+import { loadRound } from '@/game/data/loadRegion';
+import type { Round } from '@/game/data/rounds';
 import type { LatLng } from '@/game/geo';
-import { generateProblem, randomSeed } from '@/game/problem';
+import { randomSeed } from '@/game/problem';
 import type { Problem } from '@/game/sampleData';
 import { KAKAO_JS_KEY, hasRoadviewNear } from './kakao';
 
@@ -20,10 +21,11 @@ export function seedFromUrl(search?: string): number {
   return Number.isInteger(v) && v >= 0 ? v : randomSeed();
 }
 
-export function makeProblem(data: RegionData, seed: number): Problem {
-  const p = generateProblem(data, data.region, seed, data.area);
+/** 문제 번호의 판 (문제 + 주변 데이터) */
+export async function makeRound(seed: number): Promise<Round> {
+  const r = await loadRound(seed);
   const at = devStart();
-  return at ? { ...p, start: at } : p;
+  return at ? { ...r, problem: { ...r.problem, start: at } } : r;
 }
 
 /** 지금 문제의 시드를 주소에 적어 둔다 (새로고침·공유하면 같은 문제) */
@@ -41,10 +43,10 @@ export async function problemHasRoadview(p: Problem): Promise<boolean> {
 }
 
 /** 로드뷰가 확인된 문제의 시드 (멀티플레이 방장이 모두에게 나눠 줄 문제) */
-export async function pickPlayableSeed(data: RegionData, tries = 8): Promise<number> {
+export async function pickPlayableSeed(tries = 8): Promise<number> {
   let seed = randomSeed();
   for (let i = 0; i < tries; i++) {
-    if (await problemHasRoadview(makeProblem(data, seed))) return seed;
+    if (await problemHasRoadview((await makeRound(seed)).problem)) return seed;
     seed = randomSeed();
   }
   return seed;

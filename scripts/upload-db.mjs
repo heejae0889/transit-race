@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { loadEnv } from './lib/env.mjs';
 import { loadRegion } from './lib/region.mjs';
+import { distM } from './lib/geo.mjs';
 
 const { region, paths } = loadRegion();
 if (!existsSync(paths.game)) {
@@ -34,7 +35,7 @@ const db = createClient(url, key, { auth: { persistSession: false, autoRefreshTo
 const fail = (what, error) => {
   console.error(`✗ ${what}: ${error.message}`);
   if (/relation .* does not exist|Could not find the table/i.test(error.message))
-    console.error('  표가 아직 없어요. Supabase > SQL Editor 에서 supabase/migrations/0002_game_data.sql 을 실행해 주세요.');
+    console.error('  표가 아직 없어요. Supabase > SQL Editor 에서 supabase/migrations/0002_game_data.sql, 0003_nationwide.sql 을 차례로 실행해 주세요.');
   process.exit(1);
 };
 
@@ -72,7 +73,8 @@ const routes = game.routes.map((r) => ({
   extra: pick(r, ['id', 'mode', 'name', 'color', 'stopIds', 'segmentMin', 'segmentKm', 'headwayMin']),
 }));
 
-console.log(`${game.regionName}(${game.regionId}): 정류장·역 ${stops.length}개, 노선 ${routes.length}개 올리기`);
+const segments = roadSegments(game);
+console.log(`${game.regionName}(${game.regionId}): 정류장·역 ${stops.length}개, 노선 ${routes.length}개, 문제 구간 ${segments.length}개 올리기`);
 
 // 1. 지역 줄 (처음이면 만든다. 판은 아직 그대로 둔다: 다 올리기 전에 브라우저가 새 판으로 착각하지 않게)
 const meta = { id: game.regionId, name: game.regionName, bbox: game.region, area: game.area, fares: game.fares, sources: game.sources };
@@ -84,12 +86,13 @@ if (!existing) {
 }
 
 // 2. 그 지역의 옛 데이터 지우고 새로 넣기
-for (const table of ['game_routes', 'game_stops']) {
+for (const table of ['game_segments', 'game_routes', 'game_stops']) {
   const { error } = await db.from(table).delete().eq('region_id', game.regionId);
   if (error) fail(`${table} 지우기`, error);
 }
 await insertAll('game_stops', stops);
 await insertAll('game_routes', routes);
+await insertAll('game_segments', segments, 1000);
 
 // 3. 마지막에 지역 정보와 판을 바꾼다 → 브라우저들이 새 데이터를 받아 간다
 const { error: e3 } = await db.from('game_regions').update({ ...meta, generated_at: game.generatedAt, uploaded_at: new Date().toISOString() }).eq('id', game.regionId);
@@ -101,3 +104,29 @@ if (e4) fail('다시 읽기', e4);
 const ok = back && back.stops.length === stops.length && back.routes.length === routes.length;
 console.log(ok ? `✓ 올리기 끝 (판 ${game.generatedAt})` : `✗ 다시 읽은 개수가 달라요: 정류장 ${back?.stops.length}, 노선 ${back?.routes.length}`);
 process.exit(ok ? 0 : 1);
+
+/**
+ * 문제를 낼 도로 구간: 시내·마을버스가 지나는 이웃한 두 정류장 사이 (80~600m).
+ * 출발지·도착지는 이 구간 위의 점이다 (src/game/problem.ts 의 roadSegments 와 같은 기준, 지역 경계는 보지 않는다)
+ */
+function roadSegments(g) {
+  const pos = new Map(g.stops.map((s) => [s.id, s.position]));
+  const seen = new Set();
+  const out = [];
+  for (const r of g.routes) {
+    if (r.mode !== 'city_bus' && r.mode !== 'village_bus') continue;
+    for (let i = 1; i < r.stopIds.length; i++) {
+      const [x, y] = [r.stopIds[i - 1], r.stopIds[i]];
+      const key = x < y ? `${x}|${y}` : `${y}|${x}`; // 반대 방향은 같은 구간
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const a = pos.get(x);
+      const b = pos.get(y);
+      if (!a || !b) continue;
+      const d = distM(a, b);
+      if (d < 80 || d > 600) continue;
+      out.push({ region_id: g.regionId, id: out.length + 1, a_lat: a.lat, a_lng: a.lng, b_lat: b.lat, b_lng: b.lng });
+    }
+  }
+  return out;
+}

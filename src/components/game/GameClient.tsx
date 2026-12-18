@@ -33,10 +33,9 @@ import { distanceMeters, type LatLng } from '@/game/geo';
 import { BOARDING_FACING_HALF_ANGLE_DEG, isFacing } from '@/game/rules';
 import type { DataStop } from '@/game/sampleData';
 import type { ChatMsg, PlayerResult } from '@/multiplayer/room';
-import { randomSeed } from '@/game/problem';
-import { makeProblem, problemHasRoadview, rememberSeed, seedFromUrl } from './problemSetup';
 import type { RegionData } from '@/game/data/region';
-import { useRegionData } from './RegionDataProvider';
+import type { Round } from '@/game/data/rounds';
+import { RegionDataContext, useRegionData } from './RegionDataProvider';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
 import BigMap from './BigMap';
@@ -106,45 +105,23 @@ export type RoomProps = {
   onChat: (text: string, system?: boolean) => void;
 };
 
-export default function GameClient({ room, seed }: { room?: RoomProps; seed?: number } = {}) {
-  const data = useRegionData();
-  // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
-  const [state, setState] = useState<GameState | null>(() =>
-    room ? createGame(makeProblem(data, room.seed), room.startAt) : createGame(makeProblem(data, seed ?? seedFromUrl()), Date.now()),
-  );
+/**
+ * 한 판의 게임 화면. 문제와 주변 데이터(round)는 바깥에서 받아 온다
+ * (연습하기: PracticeGame 이 로드뷰까지 확인한 문제 / 멀티플레이: 방장이 고른 문제)
+ */
+export default function GameClient({ round, room, onNewGame }: { round: Round; room?: RoomProps; onNewGame?: () => void }) {
+  const data = round.data;
+  // 이 화면이 그려질 때 출발 (멀티플레이는 방의 출발 시각)
+  const [state, setState] = useState<GameState | null>(() => createGame(round.problem, room ? room.startAt : Date.now()));
   const problem = (state as GameState).problem;
   const useKakao = Boolean(KAKAO_JS_KEY);
-  // 카카오 로드뷰가 있으면, 출발지·도착지에 로드뷰 사진이 있는지 확인한 뒤 시작한다 (없으면 다른 문제)
-  // 멀티플레이는 방장이 이미 확인한 문제라 바로 시작한다
-  const [checkedId, setCheckedId] = useState<string | null>(useKakao && !room ? null : problem.id);
-  const ready = checkedId === problem.id;
+  const ready = true;
   const [notice, setNotice] = useState<string | null>(null);
   const [lastRide, setLastRide] = useState<RideRecord | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
 
-  const newGame = useCallback((seed: number) => {
-    setLastRide(null);
-    setMapOpen(false);
-    setState(createGame(makeProblem(data, seed), Date.now()));
-  }, [data]);
-  const restartNew = useCallback(() => newGame(randomSeed()), [newGame]);
+  const restartNew = useCallback(() => onNewGame?.(), [onNewGame]);
 
-  useEffect(() => {
-    if (room) return;
-    if (problem.seed !== undefined) rememberSeed(problem.seed);
-    if (ready || !useKakao) return;
-    let cancelled = false;
-    problemHasRoadview(problem).then((ok) => {
-      if (cancelled) return;
-      if (ok) {
-        setCheckedId(problem.id);
-        setState(createGame(problem, Date.now())); // 확인하는 동안 흐른 시간은 빼고 시작
-      } else newGame(randomSeed());
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [problem, ready, useKakao, newGame, room]);
 
   // 멀티플레이: 끝나면 한 번 결과를 방에 알린다
   const reported = useRef(false);
@@ -374,6 +351,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
   const timerStart = state.startedAt - state.penaltySec * 1000;
 
   return (
+    <RegionDataContext.Provider value={data}>
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
       {/* 메인 화면: 걷기 = 로드뷰, 탑승 중 = 지도 */}
       <div className="absolute inset-0">
@@ -495,12 +473,6 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
         </Modal>
       )}
 
-      {!ready && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 text-sm text-white/80">
-          문제를 고르는 중… (출발지·도착지에 로드뷰가 있는지 확인해요)
-        </div>
-      )}
-
       {/* 결과 */}
       {ended &&
         (room ? (
@@ -509,6 +481,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
           <ResultModal state={state} onNew={restartNew} />
         ))}
     </div>
+    </RegionDataContext.Provider>
   );
 }
 
