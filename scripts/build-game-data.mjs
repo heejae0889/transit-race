@@ -141,11 +141,11 @@ function addLine(info, names, idSuffix, points) {
     for (let k = 1; k < list.length; k++) {
       const km = (distM(stationById.get(list[k - 1]), stationById.get(list[k])) * 1.1) / 1000;
       segKm.push(r1(km));
-      segMin.push(Math.max(1, r1((km / SUBWAY_KMH) * 60)));
+      segMin.push(Math.max(1, r1((km / (info.kmh ?? SUBWAY_KMH)) * 60)));
     }
     subwayRoutes.push({
       id: `subway-${info.key.replace(' ', '-')}-${idSuffix}-${subwayRoutes.length}`,
-      mode: 'subway',
+      mode: info.mode ?? 'subway',
       name: info.name,
       color: info.color,
       stopIds: list,
@@ -154,6 +154,7 @@ function addLine(info, names, idSuffix, points) {
       headwayMin: info.headwayMin,
       oneWay: true,
       estimated: true,
+      ...(info.fareKmWon ? { fareKmWon: info.fareKmWon, minFareWon: info.minFareWon } : {}),
     });
   };
   let prev = null;
@@ -219,7 +220,15 @@ for (const s of stationById.values()) {
     dropped.push(name);
     continue;
   }
-  stationStops.push({ id, kind: 'subway_station', name, lines: lineNames, position: { lat: r6(s.lat), lng: r6(s.lng) } });
+  stationStops.push({
+    id,
+    kind: 'subway_station',
+    name,
+    lines: lineNames,
+    position: { lat: r6(s.lat), lng: r6(s.lng) },
+    // 기차역은 건물이 커서 역 좌표(승강장 가운데쯤)까지 걸어갈 수 없다: 이 거리 안이면 역 쪽을 보지 않아도 탈 수 있다
+    ...(region.subway?.boardRadiusM ? { boardRadiusM: region.subway.boardRadiusM } : {}),
+  });
 }
 
 const out = {

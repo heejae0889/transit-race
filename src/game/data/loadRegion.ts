@@ -6,7 +6,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { generateProblem } from '../problem';
 import { REGION_ID, type RegionData } from './region';
-import { fetchRound, type Round } from './rounds';
+import type { LatLng } from '../geo';
+import { fetchAround, fetchRound, type Area, type Box, type Round } from './rounds';
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
@@ -103,4 +104,10 @@ export function loadRound(seed: number): Promise<Round> {
     if (rounds.size > 20) rounds.delete(rounds.keys().next().value as number);
   }
   return p;
+}
+
+/** 게임 중 p 둘레를 더 받는다 (DB 설정이 없으면 null: 앱에 든 데이터만 쓴다) */
+export async function loadAround(p: LatLng): Promise<{ area: Area; box: Box } | null> {
+  if (!URL || !KEY) return null;
+  return fetchAround(db(), p);
 }

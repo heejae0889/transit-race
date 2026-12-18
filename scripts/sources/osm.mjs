@@ -8,8 +8,9 @@ export const name = '© OpenStreetMap contributors (ODbL)';
 /** 역·출구. 실패하면 null */
 export async function collectStations(region) {
   const bbox = overpassBbox(padBox(region.bbox, region.stationPadDeg));
-  const q = `[out:json][timeout:60];(node["railway"="subway_entrance"](${bbox});node["railway"="station"](${bbox});node["public_transport"="station"](${bbox}););out body;`;
-  const body = await overpass('osmSubway', q);
+  const wait = region.subway?.overpassTimeoutS ?? 25;
+  const q = `[out:json][timeout:${Math.max(60, wait)}];(node["railway"="subway_entrance"](${bbox});node["railway"="station"](${bbox});node["public_transport"="station"](${bbox}););out body;`;
+  const body = await overpass('osmSubway', q, wait * 1000);
   if (!body) return null;
   const els = body.elements;
   const stations = els
@@ -45,8 +46,9 @@ export async function collectStations(region) {
 
 /** 노선별 역 순서 (운행 계통마다 하나). 실패하면 [] */
 export async function collectLines(region) {
-  const q = `[out:json][timeout:180];rel["route"~"^(subway|train|light_rail|monorail)$"](${overpassBbox(region.bbox)})->.r;.r out body;node(r.r);out body;`;
-  const body = await overpass('osmLines', q);
+  const types = region.subway?.routeTypes ?? 'subway|train|light_rail|monorail';
+  const q = `[out:json][timeout:180];rel["route"~"^(${types})$"](${overpassBbox(region.bbox)})->.r;.r out body;node(r.r);out body;`;
+  const body = await overpass('osmLines', q, (region.subway?.overpassTimeoutS ?? 25) * 1000);
   if (!body) return [];
   const nodes = new Map(body.elements.filter((e) => e.type === 'node').map((e) => [e.id, e]));
   const lines = [];
@@ -60,7 +62,7 @@ export async function collectLines(region) {
     const stops = named.map((nd) => nd.tags.name);
     // 정차 지점 좌표: 같은 이름의 역이 여러 곳일 때(양평 등) 어느 역인지 고르는 데 쓴다
     const points = named.map((nd) => ({ lat: nd.lat, lng: nd.lon }));
-    lines.push({ id: rel.id, route: rel.tags.route, ref: rel.tags.ref ?? null, name: rel.tags.name ?? null, colour: rel.tags.colour ?? null, stops, points });
+    lines.push({ id: rel.id, route: rel.tags.route, ref: rel.tags.ref ?? null, name: rel.tags.name ?? null, service: rel.tags.service ?? null, colour: rel.tags.colour ?? null, stops, points });
   }
   console.log(`  노선 ${lines.length}개 (${[...new Set(lines.map((l) => l.ref ?? l.name))].join(', ')})`);
   return lines;
@@ -127,7 +129,31 @@ const CITY_LINES = {
   gwangju: { label: '광주', named: [], color: { 1: '#009088' }, headway: { 1: 8 } },
 };
 
+// 기차 (전국): 열차 등급별. kmh = 표정속도(정차 포함), fareKmWon = km당 요금(일반실 대략), minFareWon = 최저 운임
+const RAIL_CLASSES = [
+  [/KTX/i, { key: 'KTX', name: 'KTX', color: '#1b4ea1', kmh: 150, headwayMin: 30, fareKmWon: 165, minFareWon: 8400 }],
+  [/SRT/i, { key: 'SRT', name: 'SRT', color: '#6b1f4f', kmh: 150, headwayMin: 40, fareKmWon: 145, minFareWon: 7600 }],
+  [/ITX[- ]?새마을/i, { key: 'ITX-새마을', name: 'ITX-새마을', color: '#c8102e', kmh: 85, headwayMin: 90, fareKmWon: 105, minFareWon: 4800 }],
+  [/ITX[- ]?청춘/i, { key: 'ITX-청춘', name: 'ITX-청춘', color: '#0c8e72', kmh: 80, headwayMin: 40, fareKmWon: 90, minFareWon: 2700 }],
+  [/ITX[- ]?마음/i, { key: 'ITX-마음', name: 'ITX-마음', color: '#3e8ede', kmh: 80, headwayMin: 120, fareKmWon: 95, minFareWon: 4800 }],
+  [/새마을/, { key: '새마을', name: '새마을호', color: '#c8102e', kmh: 85, headwayMin: 120, fareKmWon: 105, minFareWon: 4800 }],
+  [/무궁화/, { key: '무궁화', name: '무궁화호', color: '#e07c00', kmh: 70, headwayMin: 90, fareKmWon: 72, minFareWon: 2600 }],
+  [/누리로/, { key: '누리로', name: '누리로', color: '#e07c00', kmh: 70, headwayMin: 120, fareKmWon: 72, minFareWon: 2600 }],
+];
+const GENERAL = RAIL_CLASSES.find(([, c]) => c.key === '무궁화')[1];
+function railLineInfo(rel) {
+  const name = rel.name ?? '';
+  // 북한 노선(영문 이름), 전철(수도권·부산 지하철 지역에서 따로 만든다), 공항철도는 뺀다
+  if (!/[가-힣]/.test(name) || /commut/.test(rel.service ?? '') || /전철|공항철도|비행장|제철소/.test(name)) return null;
+  const hit = RAIL_CLASSES.find(([re]) => re.test(`${rel.ref ?? ''} ${name}`));
+  if (hit) return { ...hit[1], mode: 'train' };
+  // 등급 없이 노선 이름만 있는 관계(경전선, 태백선, 영동선 …)는 모든 역에 서는 일반열차로 본다
+  const line = name.match(/^([가-힣]+선)(\s|\(|$)/)?.[1];
+  return line ? { ...GENERAL, key: `무궁화-${line}`, name: `무궁화호 (${line})`, mode: 'train' } : null;
+}
+
 function cityLineInfo(rel, city) {
+  if (city === 'rail') return railLineInfo(rel);
   const c = CITY_LINES[city];
   if (!c) throw new Error(`지하철 도시 "${city}" 는 아직 없어요. 있는 도시: capital, ${Object.keys(CITY_LINES).join(', ')}`);
   const txt = `${rel.ref ?? ''} ${rel.name ?? ''}`;

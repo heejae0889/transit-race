@@ -207,3 +207,45 @@ describe('실제 강남 데이터', () => {
     expect(distanceMeters(SAMPLE_PROBLEM.start, SAMPLE_PROBLEM.destination)).toBeGreaterThan(1000);
   });
 });
+
+describe('기차', () => {
+  // 지하철 B역 옆(100m)에 같은 이름의 기차역, 멀리 떨어진 기차역 Z(출구 없음)
+  const RAIL: TransitData = {
+    stops: [
+      ...FIXTURE.stops,
+      stop('기차:B', 'subway_station', 'B', 37.5009, 127.01, { boardRadiusM: 150 }),
+      stop('기차:Z', 'subway_station', 'Z', 35.1, 129.04, { boardRadiusM: 150 }),
+    ],
+    routes: [
+      ...FIXTURE.routes,
+      { id: 'KTX', mode: 'train', name: 'KTX', color: '#000', stopIds: ['기차:B', '기차:Z'], segmentMin: [150], segmentKm: [400], headwayMin: 30, oneWay: true, fareKmWon: 165, minFareWon: 8400 },
+    ],
+  };
+  const near = offsetPoint(P(37.5009, 127.01), 0, 120); // 기차역에서 120m: 출구 반경(25m) 밖, 기차역 반경 안
+
+  it('큰 기차역은 근처에서 탈 수 있고, 지하철 출구에서도 같은 이름의 기차를 탄다', () => {
+    expect(boardingOptions(near, RAIL).map((o) => o.route.id)).toContain('KTX');
+    const atExit = boardingOptions(P(37.5005, 127.01), RAIL).map((o) => o.route.id);
+    expect(atExit).toEqual(expect.arrayContaining(['L1', 'L2', 'KTX']));
+  });
+
+  it('기차 요금은 거리 요금이고, 내린 역에 출구가 없으면 역 앞으로 나간다', () => {
+    let s = createGame({ ...PROBLEM, budget: 100_000 }, T0);
+    s = { ...s, position: near };
+    const r = board(s, RAIL, { routeId: 'KTX', direction: 0, fromIndex: 0, toIndex: 1 }, T0 + 1000);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.ride.fare).toBe(66_000);
+    expect(r.state.phase).toEqual({ kind: 'exit_select', stationId: '기차:Z', fromRouteId: 'KTX' });
+    expect(exitsOf(RAIL, '기차:Z')).toEqual([]);
+    const out = chooseExit(r.state, RAIL, '기차:Z', T0 + 2000);
+    expect(out.phase.kind).toBe('walking');
+    expect(out.position).toEqual(P(35.1, 129.04));
+  });
+
+  it('기차에서 내리면 붙어 있는 지하철역 노선으로 갈아탈 수 있고, 그 역 출구로 나갈 수 있다', () => {
+    const t = transferOptions('기차:B', RAIL, 'KTX').map((o) => o.route.id);
+    expect(t).toEqual(expect.arrayContaining(['L1', 'L2']));
+    expect(exitsOf(RAIL, '기차:B').map((x) => x.exitNo)).toEqual(['1', '2']);
+  });
+});

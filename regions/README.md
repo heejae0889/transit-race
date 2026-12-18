@@ -30,3 +30,14 @@ npm run data:all -- --region nationwide --upload   # 전부 받아서 올리기 
 npm run data:all -- --region busan,busan-subway --upload
 ```
 
+## 기차 (전국 어디서 어디로든)
+
+`rail` 은 전국 기차(KTX·SRT·ITX·새마을·무궁화·누리로, OpenStreetMap)만 모은 지역이다. `"layer": true` 라서
+게임은 이 지역을 통째로 받는다 (어느 역에서 타도 끝까지 갈 수 있게). 기차역은 건물이 커서 `boardRadiusM`(150m) 안이면 탈 수 있다.
+
+```
+npm run data:all -- --region rail --upload
+```
+
+문제는 `supabase/migrations/0005_anywhere.sql` 부터 전국에서 출발지·도착지를 따로 고른다 (같은 땅덩이 안: 본토·제주·울릉·서해5도).
+

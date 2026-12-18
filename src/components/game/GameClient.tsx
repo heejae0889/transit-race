@@ -36,6 +36,7 @@ import type { ChatMsg, PlayerResult } from '@/multiplayer/room';
 import type { RegionData } from '@/game/data/region';
 import type { Round } from '@/game/data/rounds';
 import { RegionDataContext, useRegionData } from './RegionDataProvider';
+import { useLiveData } from './useLiveData';
 import CompassBar from './CompassBar';
 import MockStreetView from './MockStreetView';
 import BigMap from './BigMap';
@@ -110,10 +111,11 @@ export type RoomProps = {
  * (연습하기: PracticeGame 이 로드뷰까지 확인한 문제 / 멀티플레이: 방장이 고른 문제)
  */
 export default function GameClient({ round, room, onNewGame }: { round: Round; room?: RoomProps; onNewGame?: () => void }) {
-  const data = round.data;
   // 이 화면이 그려질 때 출발 (멀티플레이는 방의 출발 시각)
   const [state, setState] = useState<GameState | null>(() => createGame(round.problem, room ? room.startAt : Date.now()));
   const problem = (state as GameState).problem;
+  // 출발지·도착지 둘레 + 기차. 다른 곳으로 가면 그 둘레를 더 받는다
+  const data = useLiveData(round, state?.position ?? problem.start);
   const useKakao = Boolean(KAKAO_JS_KEY);
   const ready = true;
   const [notice, setNotice] = useState<string | null>(null);
@@ -274,7 +276,8 @@ export default function GameClient({ round, room, onNewGame }: { round: Round; r
   );
   // 그중 지금 바라보는 쪽에 있는 것만 카드로 보여 준다
   const facingKey = nearOptions
-    .filter((o) => isFacing(position, state?.heading ?? 0, o.stop.position, BOARDING_FACING_HALF_ANGLE_DEG))
+    // 기차역처럼 큰 역은 근처에만 오면 된다 (역 좌표가 건물 안이라 바라볼 곳이 마땅치 않다)
+    .filter((o) => o.stop.boardRadiusM !== undefined || isFacing(position, state?.heading ?? 0, o.stop.position, BOARDING_FACING_HALF_ANGLE_DEG))
     .map((o) => `${o.route.id}:${o.direction}:${o.stop.id}`)
     .join('|');
   // 바라보는 쪽에 정류장이 있는데 아직 멀면 "조금 더 가까이" (방향은 5° 단위로 묶어 계산을 줄인다)
@@ -458,6 +461,14 @@ export default function GameClient({ round, room, onNewGame }: { round: Round; r
         <Modal title="어느 출구로 나갈까요?">
           <TransferList stationId={state.phase.stationId} fromRouteId={state.phase.fromRouteId} onBoard={onBoard} />
           <div className="grid grid-cols-4 gap-2">
+            {exitsOf(data, state.phase.stationId).length === 0 && (
+              <button
+                onClick={() => setState((s) => (s && s.phase.kind === 'exit_select' ? chooseExit(s, data, s.phase.stationId, Date.now()) : s))}
+                className="col-span-4 rounded-lg bg-neutral-800 px-3 py-3 font-semibold hover:bg-green-700"
+              >
+                역 앞으로 나가기
+              </button>
+            )}
             {exitsOf(data, state.phase.stationId).map((x) => (
               <button
                 key={x.id}

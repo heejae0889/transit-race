@@ -5,7 +5,7 @@
 // 대신 실제로 걸렸을 시간(대기 + 이동)만큼 기록에 벌점 초가 붙는다 (rules.TRANSIT_PENALTY_SEC_PER_MIN).
 // 기록 = 실제로 흐른 시간 + 벌점. 제한 시간도 이 기록으로 잰다.
 
-import { TransitFareCard } from './fares';
+import { TransitFareCard, trainFare } from './fares';
 import { distanceMeters, offsetPoint, type LatLng } from './geo';
 import { APPROACH_HINT_RADIUS_M, BOARDING_FACING_HALF_ANGLE_DEG, BOARDING_RADIUS_M, MAX_PINS, TRANSIT_PENALTY_SEC_PER_MIN, hasArrived, isFacing } from './rules';
 import type { DataRoute, DataStop, Problem, TransitData } from './sampleData';
@@ -97,7 +97,12 @@ export function remainingSeconds(state: GameState, now: number): number {
 // ---------- 노선 탐색 ----------
 
 // 정류장·노선이 수백 개라 ID로 바로 찾을 수 있게 색인을 만들어 둔다 (데이터 객체마다 한 번)
-type Index = { stops: Map<string, DataStop>; routes: Map<string, DataRoute>; routesByStop: Map<string, DataRoute[]> };
+type Index = {
+  stops: Map<string, DataStop>;
+  routes: Map<string, DataRoute>;
+  routesByStop: Map<string, DataRoute[]>;
+  stationsByName: Map<string, DataStop[]>;
+};
 const indexes = new WeakMap<TransitData, Index>();
 function indexOf(data: TransitData): Index {
   let ix = indexes.get(data);
@@ -108,10 +113,17 @@ function indexOf(data: TransitData): Index {
         if (!routesByStop.has(id)) routesByStop.set(id, []);
         routesByStop.get(id)!.push(r);
       }
+    const stationsByName = new Map<string, DataStop[]>();
+    for (const s of data.stops) {
+      if (s.kind !== 'subway_station') continue;
+      if (!stationsByName.has(s.name)) stationsByName.set(s.name, []);
+      stationsByName.get(s.name)!.push(s);
+    }
     ix = {
       stops: new Map(data.stops.map((s) => [s.id, s])),
       routes: new Map(data.routes.map((r) => [r.id, r])),
       routesByStop,
+      stationsByName,
     };
     indexes.set(data, ix);
   }
@@ -119,6 +131,16 @@ function indexOf(data: TransitData): Index {
 }
 const stopById = (data: TransitData, id: string) => indexOf(data).stops.get(id);
 const routeById = (data: TransitData, id: string) => indexOf(data).routes.get(id);
+
+/** 같은 역으로 치는 거리: 서울역(지하철)과 서울역(기차)처럼 이름이 같고 이만큼 가까우면 안에서 갈아탈 수 있다 */
+const SAME_STATION_M = 500;
+/** 그 역과, 이름이 같고 가까운 다른 역(지하철·기차) */
+export function linkedStations(data: TransitData, stationId: string): DataStop[] {
+  const st = stopById(data, stationId);
+  if (!st) return [];
+  const same = indexOf(data).stationsByName.get(st.name) ?? [];
+  return [st, ...same.filter((x) => x.id !== st.id && distanceMeters(x.position, st.position) <= SAME_STATION_M)];
+}
 
 /** 진행 방향 기준 정류장 ID 목록 */
 export function orderedStops(route: DataRoute, direction: 0 | 1): string[] {
@@ -142,18 +164,27 @@ export type BoardingOption = {
 
 /** 지금 위치에서 탈 수 있는 노선과 내릴 수 있는 곳 */
 export function boardingOptions(position: LatLng, data: TransitData): BoardingOption[] {
-  const near = data.stops.filter(
-    (s) => s.kind !== 'subway_station' && distanceMeters(position, s.position) <= BOARDING_RADIUS_M,
-  );
+  const near = data.stops.filter((s) => {
+    const d = distanceMeters(position, s.position);
+    // 역은 기차역처럼 탈 수 있는 거리가 따로 있을 때만 (지하철역은 출구로 탄다)
+    return s.kind === 'subway_station' ? s.boardRadiusM !== undefined && d <= s.boardRadiusM : d <= BOARDING_RADIUS_M;
+  });
   // 같은 역의 출구 여러 개가 가까이 있어도 노선은 한 번만 보여 준다
   const seenStations = new Set<string>();
   const options: BoardingOption[] = [];
   for (const entry of near) {
-    // 지하철 출구 → 그 역에서 타는 노선
-    const boardStopId = entry.kind === 'subway_entrance' ? entry.parentId! : entry.id;
-    if (seenStations.has(boardStopId)) continue;
-    seenStations.add(boardStopId);
-    options.push(...optionsAt(entry, boardStopId, data));
+    if (entry.kind === 'bus_stop') {
+      if (!seenStations.has(entry.id)) options.push(...optionsAt(entry, entry.id, data));
+      seenStations.add(entry.id);
+      continue;
+    }
+    // 지하철 출구·기차역 → 그 역과, 같은 이름의 붙어 있는 역(지하철↔기차)에서 타는 노선
+    const stationId = entry.kind === 'subway_entrance' ? entry.parentId! : entry.id;
+    for (const st of linkedStations(data, stationId)) {
+      if (seenStations.has(st.id)) continue;
+      seenStations.add(st.id);
+      options.push(...optionsAt(entry, st.id, data));
+    }
   }
   return options;
 }
@@ -179,9 +210,9 @@ export function approachHint(position: LatLng, heading: number, data: TransitDat
 
 /** 역 안에서 갈아탈 수 있는 노선 (내린 노선 제외) */
 export function transferOptions(stationId: string, data: TransitData, exceptRouteId?: string): BoardingOption[] {
-  const st = stopById(data, stationId);
-  if (!st) return [];
-  return optionsAt(st, stationId, data).filter((o) => o.route.id !== exceptRouteId);
+  return linkedStations(data, stationId)
+    .flatMap((st) => optionsAt(st, st.id, data))
+    .filter((o) => o.route.id !== exceptRouteId);
 }
 
 function optionsAt(entry: DataStop, boardStopId: string, data: TransitData): BoardingOption[] {
@@ -272,7 +303,11 @@ export function board(
   // 요금: 탈 때 기본요금, 내릴 때 거리 추가요금. 카드는 복사본으로 계산해서, 돈이 부족하면 원래 상태가 그대로 남게 한다
   const minute = gameMinuteOfDay(state, now);
   const card = state.card.clone();
-  const fare = card.board(route.mode, minute + waitMin) + card.alight(rideKm, minute + waitMin + rideMin);
+  // 기차는 통합 환승과 따로: 거리 요금
+  const fare =
+    route.mode === 'train'
+      ? trainFare(rideKm, route.fareKmWon ?? 100, route.minFareWon ?? 2600)
+      : card.board(route.mode, minute + waitMin) + card.alight(rideKm, minute + waitMin + rideMin);
   if (fare > state.money) return { ok: false, reason: `돈이 부족해요 (요금 ${fare.toLocaleString()}원)` };
 
   const ids = orderedStops(route, choice.direction);
@@ -345,20 +380,26 @@ export function winByForfeit(state: GameState, now: number): GameState {
   };
 }
 
+/** 역에서 나갈 수 있는 곳: 그 역과 같은 이름의 붙어 있는 역들의 출구 (출구가 하나도 없으면 빈 목록: 역 앞으로 나간다) */
 export function exitsOf(data: TransitData, stationId: string): DataStop[] {
-  return data.stops.filter((s) => s.parentId === stationId);
+  const ids = new Set(linkedStations(data, stationId).map((s) => s.id));
+  const seen = new Set<string>();
+  // 지하철 지역과 기차 지역이 같은 출구를 따로 갖고 있을 수 있어 번호가 같으면 하나만
+  return data.stops.filter((s) => s.parentId && ids.has(s.parentId) && !seen.has(s.exitNo ?? s.id) && (seen.add(s.exitNo ?? s.id), true));
 }
 
 export function chooseExit(state: GameState, data: TransitData, exitId: string, now: number): GameState {
   if (state.phase.kind !== 'exit_select') return state;
   const exit = stopById(data, exitId);
   if (!exit) return state;
+  // 출구가 없는 역은 역 자체(exitId = 역 id)로 나간다
+  const label = exit.kind === 'subway_station' ? `${exit.name}역 앞으로` : `${exit.name}로`;
   return checkArrival(
     {
       ...state,
       position: exit.position,
       phase: { kind: 'walking' },
-      log: [...state.log, { at: now, text: `${exit.name}로 나옴` }],
+      log: [...state.log, { at: now, text: `${label} 나옴` }],
     },
     now,
   );

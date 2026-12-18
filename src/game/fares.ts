@@ -1,7 +1,7 @@
 // 요금 계산 (서울 기준, 일반 요금). 출처는 docs/fares.md 참고.
 // 전국 확장 시 지역별 요금표(FareTable)를 추가해서 바꿔 끼운다.
 
-export type TransitMode = 'subway' | 'city_bus' | 'village_bus' | 'express_bus' | 'wide_bus';
+export type TransitMode = 'subway' | 'city_bus' | 'village_bus' | 'express_bus' | 'wide_bus' | 'train';
 
 export type FareTable = {
   base: Record<TransitMode, number>;
@@ -20,7 +20,8 @@ export type FareTable = {
 
 export const SEOUL_FARES: FareTable = {
   // express_bus: 경기 직행좌석(추정), wide_bus: 서울 광역버스 (M버스는 더 비쌀 수 있음, docs/fares.md)
-  base: { subway: 1550, city_bus: 1500, village_bus: 1200, express_bus: 2800, wide_bus: 3000 },
+  // train: 기차는 통합 환승이 아니라 따로 계산한다 (trainFare)
+  base: { subway: 1550, city_bus: 1500, village_bus: 1200, express_bus: 2800, wide_bus: 3000, train: 0 },
   baseDistanceKm: 10,
   extraEveryKm: 5,
   extraFare: 100,
@@ -125,4 +126,9 @@ export function taxiFare(distanceM: number, slowSeconds: number, hour: number): 
   const timeUnits = Math.floor(Math.max(0, slowSeconds) / t.timeUnitSec);
   const fare = t.baseFare + (distanceUnits + timeUnits) * t.unitFare;
   return Math.round(fare / 10) * 10;
+}
+
+/** 기차 요금: km당 요금 × 거리, 최저 운임 이상, 100원 단위 (일반실 대략) */
+export function trainFare(km: number, perKmWon: number, minWon: number): number {
+  return Math.max(minWon, Math.round((km * perKmWon) / 100) * 100);
 }

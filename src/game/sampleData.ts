@@ -14,6 +14,8 @@ export type DataStop = {
   exitNo?: string;
   arsId?: string; // 버스 정류장 번호
   lines?: string[]; // 역을 지나는 노선 이름
+  /** 이 거리 안이면 바라보지 않아도 탈 수 있다 (기차역처럼 큰 역: 역 좌표까지 걸어갈 수 없다) */
+  boardRadiusM?: number;
 };
 
 export type DataRoute = {
@@ -34,6 +36,11 @@ export type DataRoute = {
   towards?: string[];
   /** 소요 시간이 추정값인지 */
   estimated?: boolean;
+  /** 기차 요금 (km당, 최저) */
+  fareKmWon?: number;
+  minFareWon?: number;
+  /** 주변만 받은 노선 조각이 전체 노선에서 몇 번째 정류장부터인지 (조각을 이어 붙일 때) */
+  offset?: number;
 };
 
 export type TransitData = { stops: DataStop[]; routes: DataRoute[] };

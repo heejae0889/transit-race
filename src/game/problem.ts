@@ -6,6 +6,7 @@
 
 import { distanceMeters, inPolygon, type LatLng } from './geo';
 import type { DataStop, Problem, TransitData } from './sampleData';
+import { TRANSIT_PENALTY_SEC_PER_MIN } from './rules';
 
 export const PROBLEM_RULES = {
   minDistanceM: 3000, // 출발-도착 직선거리 (서울 전역: 3~8km)
@@ -18,6 +19,15 @@ export const PROBLEM_RULES = {
   timePerKmSec: 35,
   timeMinSec: 210,
   timeMaxSec: 480,
+  /**
+   * 멀리 가는 문제(8km 넘게): 동네 안 문제의 최대 시간 + 거리만큼 조금씩 + 기차로 걸렸을 시간의 벌점
+   * (서울→부산 약 12분, 가장 길어도 20분)
+   */
+  farPerKmSec: 4, // 8~48km 구간에서 km당
+  farTrainKmh: 120, // 기차 벌점 어림: 직선거리 × 1.3 ÷ 이 속도
+  farMaxSec: 1200,
+  /** 멀리 가면 기차 요금만큼 돈을 더 준다 (km당, 1000원 단위로 올림) */
+  budgetPerKm: 220,
   /** 출발 시각 범위 (자정부터 분) */
   earliestStart: 7 * 60 + 30,
   latestStart: 20 * 60 + 30,
@@ -92,10 +102,23 @@ export function placeName(data: TransitData, p: LatLng): string {
 }
 
 /** 두 점이 정해진 뒤의 문제 (제한 시간·출발 시각·이름). rand는 같은 시드의 난수를 이어서 쓴다 */
+/** 직선거리(km) → 제한 시간(초), 30초 단위 */
+export function timeLimitFor(km: number): number {
+  const R = PROBLEM_RULES;
+  const round30 = (x: number) => Math.round(x / 30) * 30;
+  const near = Math.min(R.timeMaxSec, Math.max(R.timeMinSec, round30(R.timeBaseSec + R.timePerKmSec * km)));
+  const farFrom = R.maxDistanceM / 1000;
+  if (km <= farFrom) return near;
+  // 기차로 걸렸을 분 × 벌점(분당 초)
+  const trainSec = ((km * 1.3) / R.farTrainKmh) * 60 * TRANSIT_PENALTY_SEC_PER_MIN;
+  return Math.min(R.farMaxSec, round30(R.timeMaxSec + Math.min(km - farFrom, 40) * R.farPerKmSec + trainSec));
+}
+
 export function buildProblem(data: TransitData, seed: number, start: LatLng, destination: LatLng, rand: () => number): Problem {
   const km = distanceMeters(start, destination) / 1000;
   const R = PROBLEM_RULES;
-  const timeLimitSec = Math.min(R.timeMaxSec, Math.max(R.timeMinSec, Math.round((R.timeBaseSec + R.timePerKmSec * km) / 30) * 30));
+  const timeLimitSec = timeLimitFor(km);
+  const budget = km <= R.maxDistanceM / 1000 ? R.budget : R.budget + Math.ceil((km * R.budgetPerKm) / 1000) * 1000;
   const startMinute = R.earliestStart + Math.floor((rand() * (R.latestStart - R.earliestStart)) / 5) * 5;
   const destinationName = placeName(data, destination);
   return {
@@ -105,7 +128,7 @@ export function buildProblem(data: TransitData, seed: number, start: LatLng, des
     destination,
     destinationName,
     startMinute,
-    budget: R.budget,
+    budget,
     timeLimitSec,
     seed,
   };

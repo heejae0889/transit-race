@@ -45,8 +45,8 @@ const OVERPASS_SERVERS = [
   'https://overpass.private.coffee/api/interpreter',
 ];
 
-/** Overpass 요청: 서버 4곳을 돌며 2번까지 시도 (서버마다 25초 제한). 실패하면 null */
-export async function overpass(cacheName, q) {
+/** Overpass 요청: 서버 4곳을 돌며 2번까지 시도 (서버마다 기본 25초 제한, 전국처럼 큰 범위는 더 길게). 실패하면 null */
+export async function overpass(cacheName, q, timeoutMs = 25_000) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     for (const url of OVERPASS_SERVERS) {
       try {
@@ -59,7 +59,7 @@ export async function overpass(cacheName, q) {
             'User-Agent': 'transit-race-data/0.1 (+https://github.com/heejae0889/transit-race)',
           },
           body: 'data=' + encodeURIComponent(q),
-          timeoutMs: 25_000,
+          timeoutMs,
         });
         if (Array.isArray(body?.elements) && body.elements.length) {
           console.log(`  ✓ ${new URL(url).host} 에서 받음`);

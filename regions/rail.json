@@ -1,0 +1,25 @@
+{
+  "id": "rail",
+  "name": "기차",
+  "nationwide": true,
+  "order": 0,
+  "layer": true,
+  "description": "전국 기차 (KTX·SRT·ITX·새마을·무궁화·누리로, OpenStreetMap). 게임은 이 지역을 통째로 받아 어디서든 기차를 탈 수 있게 한다",
+  "bbox": {
+    "minLat": 34.0,
+    "maxLat": 38.65,
+    "minLng": 125.9,
+    "maxLng": 129.62
+  },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "subway": {
+    "source": "osm",
+    "city": "rail",
+    "idPrefix": "기차:",
+    "routeTypes": "train",
+    "boardRadiusM": 150,
+    "overpassTimeoutS": 150
+  },
+  "fares": "capital"
+}
