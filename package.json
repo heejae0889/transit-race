@@ -14,7 +14,7 @@
     "data:collect": "node scripts/collect.mjs",
     "data:check": "node scripts/check-data.mjs",
     "data:build": "node scripts/build-game-data.mjs",
-    "data:all": "node scripts/collect.mjs && node scripts/check-data.mjs && node scripts/build-game-data.mjs",
+    "data:all": "node scripts/all.mjs",
     "data:upload": "node scripts/upload-db.mjs"
   },
   "dependencies": {
