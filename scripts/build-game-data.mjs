@@ -237,7 +237,8 @@ for (const s of stationById.values()) {
   const { id, name } = s;
   const lineNames = [...new Set(subwayRoutes.filter((r) => r.stopIds.includes(id)).map((r) => r.name))];
   // 노선도 출구도 없는 역(건설 중인 노선 등)은 뺀다
-  if (!lineNames.length && !exitStops.some((x) => x.parentId === id)) {
+  // 기차처럼 통째로 받는 지역(layer)은 탈 노선이 있는 역만 (지하철역에 출구만 붙은 빨간 역이 지하철역을 덮지 않게)
+  if (!lineNames.length && (region.layer || !exitStops.some((x) => x.parentId === id))) {
     dropped.push(name);
     continue;
   }
@@ -252,6 +253,7 @@ for (const s of stationById.values()) {
   });
 }
 
+const keptStations = new Set(stationStops.map((st) => st.id));
 const out = {
   generatedAt: new Date().toISOString(),
   regionId: region.id,
@@ -260,7 +262,7 @@ const out = {
   area: data.area ?? (region.area?.polygon ? region.area : null),
   fares: region.fares,
   sources: { ...data.sources, times: '소요 시간은 거리 기반 추정값' },
-  stops: [...stationStops, ...exitStops, ...stops.values()],
+  stops: [...stationStops, ...exitStops.filter((x) => keptStations.has(x.parentId)), ...stops.values()],
   routes: [...subwayRoutes, ...routes],
 };
 writeFileSync(paths.game, JSON.stringify(out));

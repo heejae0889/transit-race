@@ -13,6 +13,7 @@ import {
   clearPins,
   createGame,
   exitsOf,
+  linkedStations,
   finishSummary,
   nearDestination,
   gameMinuteOfDay,
@@ -50,12 +51,14 @@ import MultiResult from './MultiResult';
 const KakaoRoadview = dynamic(() => import('./KakaoRoadview'), { ssr: false });
 
 // 정류장·역·출구 마커. 정류장이 수천 개라 내 주변 것만 지도에 올린다.
-function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
+function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot', data: RegionData): MapMarker {
   if (s.kind === 'subway_entrance')
     return { id: s.id, position: s.position, kind: exitKind, badge: exitKind === 'exit' ? s.exitNo : undefined, label: s.name };
   if (s.kind === 'bus_stop')
     return { id: s.id, position: s.position, kind: 'bus', label: s.arsId ? `${s.name} (${s.arsId})` : s.name };
-  const label = s.lines?.length ? `${s.name}역 (${s.lines.join('·')})` : `${s.name}역`;
+  // 서울역처럼 지하철역과 기차역이 붙어 있으면 어느 쪽을 눌러도 모든 노선을 보여 준다
+  const lines = [...new Set(linkedStations(data, s.id).flatMap((x) => x.lines ?? []))];
+  const label = lines.length ? `${s.name}역 (${lines.join('·')})` : `${s.name}역`;
   // 기차역(탈 수 있는 거리가 따로 있는 역)은 빨강: KTX·SRT·ITX가 서면 크게
   if (s.boardRadiusM !== undefined) return { id: s.id, position: s.position, kind: s.lines?.some((l) => /KTX|SRT|ITX/.test(l)) ? 'express' : 'train', label };
   return { id: s.id, position: s.position, kind: 'subway', label };
@@ -65,7 +68,7 @@ const markerCache = new WeakMap<RegionData, { radar: MapMarker[]; big: MapMarker
 function allMarkers(data: RegionData) {
   let m = markerCache.get(data);
   if (!m) {
-    m = { radar: data.stops.map((s) => stopMarker(s, 'exitDot')), big: data.stops.map((s) => stopMarker(s, 'exit')) };
+    m = { radar: data.stops.map((s) => stopMarker(s, 'exitDot', data)), big: data.stops.map((s) => stopMarker(s, 'exit', data)) };
     markerCache.set(data, m);
   }
   return m;
