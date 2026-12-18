@@ -129,7 +129,7 @@ export default async function Home() {
         </div>
 
         <footer className={s.foot}>
-          로드뷰 © Kakao · 버스 정류장·노선: 서울특별시(공공데이터포털) ·
+          로드뷰 © Kakao · 버스 정류장·노선: 서울특별시, 국토교통부 TAGO(공공데이터포털) ·
           지하철역·출구·노선 ©{" "}
           <a href="https://www.openstreetmap.org/copyright">
             OpenStreetMap contributors
