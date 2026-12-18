@@ -70,12 +70,32 @@ const STYLE: MapOptions['style'] = process.env.NEXT_PUBLIC_MAP_STYLE_URL || 'htt
 /** 글자는 한국어 이름만 (기본 스타일은 로마자 + 한글을 같이 쓴다) */
 const KOREAN_NAME: ExpressionSpecification = ['coalesce', ['get', 'name:nonlatin'], ['get', 'name']];
 
-/** 이름을 쓰는 글자 층을 한국어 이름으로 바꾼다 (도로 번호 표지판 같은 건 그대로) */
-function applyKoreanLabels(m: MapLibreMap) {
+/**
+ * 기본 스타일을 게임에 맞게 고친다
+ *  - 이름을 쓰는 글자 층은 한국어 이름으로 (도로 번호 표지판 같은 건 그대로)
+ *  - 입체(3D)로 솟은 건물은 납작한 건물 모양으로 바꾼다
+ */
+function applyStyleTweaks(m: MapLibreMap) {
   for (const layer of m.getStyle().layers ?? []) {
-    if (layer.type !== 'symbol') continue;
-    const field = m.getLayoutProperty(layer.id, 'text-field');
-    if (field && JSON.stringify(field).includes('"name')) m.setLayoutProperty(layer.id, 'text-field', KOREAN_NAME);
+    if (layer.type === 'symbol') {
+      const field = m.getLayoutProperty(layer.id, 'text-field');
+      if (field && JSON.stringify(field).includes('"name')) m.setLayoutProperty(layer.id, 'text-field', KOREAN_NAME);
+    } else if (layer.type === 'fill-extrusion') {
+      m.setLayoutProperty(layer.id, 'visibility', 'none');
+      const flatId = `${layer.id}-flat`;
+      if (m.getLayer(flatId)) continue;
+      m.addLayer(
+        {
+          id: flatId,
+          type: 'fill',
+          source: layer.source,
+          ...(layer['source-layer'] ? { 'source-layer': layer['source-layer'] } : {}),
+          ...(layer.minzoom !== undefined ? { minzoom: layer.minzoom } : {}),
+          paint: { 'fill-color': '#dfdbd5', 'fill-outline-color': '#c9c3ba' },
+        },
+        layer.id,
+      );
+    }
   }
 }
 
@@ -128,7 +148,7 @@ export default function MiniMap({
     });
     m.on('load', () => {
       loaded.current = true;
-      applyKoreanLabels(m);
+      applyStyleTweaks(m);
       m.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       m.addLayer({
         id: 'route',
