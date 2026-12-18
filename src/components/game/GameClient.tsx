@@ -55,7 +55,10 @@ function stopMarker(s: DataStop, exitKind: 'exit' | 'exitDot'): MapMarker {
     return { id: s.id, position: s.position, kind: exitKind, badge: exitKind === 'exit' ? s.exitNo : undefined, label: s.name };
   if (s.kind === 'bus_stop')
     return { id: s.id, position: s.position, kind: 'bus', label: s.arsId ? `${s.name} (${s.arsId})` : s.name };
-  return { id: s.id, position: s.position, kind: 'subway', label: s.lines?.length ? `${s.name}역 (${s.lines.join('·')})` : `${s.name}역` };
+  const label = s.lines?.length ? `${s.name}역 (${s.lines.join('·')})` : `${s.name}역`;
+  // 기차역(탈 수 있는 거리가 따로 있는 역)은 빨강: KTX·SRT·ITX가 서면 크게
+  if (s.boardRadiusM !== undefined) return { id: s.id, position: s.position, kind: s.lines?.some((l) => /KTX|SRT|ITX/.test(l)) ? 'express' : 'train', label };
+  return { id: s.id, position: s.position, kind: 'subway', label };
 }
 // 지역 데이터마다 한 번만 만든다
 const markerCache = new WeakMap<RegionData, { radar: MapMarker[]; big: MapMarker[] }>();
@@ -298,8 +301,11 @@ export default function GameClient({ round, room, onNewGame }: { round: Round; r
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 50m 칸이 바뀔 때만 다시 고른다
   const radarStops = useMemo(() => nearbyMarkers(allMarkers(data).radar, position, 500), [cell, data]);
   // 큰 지도: 주변 1.5km의 정류장·출구 + 지하철역은 전부
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bigStops = useMemo(() => nearbyMarkers(allMarkers(data).big, position, 1500, (m) => m.kind === 'subway'), [cell, data]);
+  const bigStops = useMemo(
+    () => nearbyMarkers(allMarkers(data).big, position, 1500, (m) => m.kind === 'subway' || m.kind === 'train' || m.kind === 'express'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cell, data],
+  );
   const radarMarkers: MapMarker[] = useMemo(
     () => [...radarStops, { id: 'me', position, kind: 'me', heading, variant: 'arrow' }],
     [radarStops, position, heading],

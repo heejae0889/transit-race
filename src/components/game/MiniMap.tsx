@@ -11,7 +11,7 @@ setWorkerUrl('/maplibre-gl-worker.mjs');
 export type MapMarker = {
   id: string;
   position: LatLng;
-  kind: 'me' | 'opponent' | 'destination' | 'pin' | 'subway' | 'bus' | 'exit' | 'exitDot';
+  kind: 'me' | 'opponent' | 'destination' | 'pin' | 'subway' | 'train' | 'express' | 'bus' | 'exit' | 'exitDot';
   /** 큰 지도에서 누르면 보여 줄 이름 */
   label?: string;
   /** 마커 안에 쓸 짧은 글자 (출구 번호) */
@@ -116,6 +116,10 @@ const MARKER_STYLE: Record<MapMarker['kind'], string> = {
   destination: 'width:18px;height:18px;transform:rotate(45deg);background:#facc15;border:2px solid #111',
   pin: 'width:12px;height:12px;border-radius:50%;background:#a855f7;border:2px solid #fff',
   subway: 'width:12px;height:12px;border-radius:3px;background:#16a34a;border:2px solid #fff',
+  // 기차역 (일반열차만 서는 역)
+  train: 'width:13px;height:13px;border-radius:3px;background:#dc2626;border:2px solid #fff',
+  // KTX·SRT·ITX가 서는 역 (나중에 고속·시외버스 터미널도): 크고 진한 빨강
+  express: 'width:17px;height:17px;border-radius:4px;background:#b91c1c;border:3px solid #fff;box-shadow:0 0 0 1px #7f1d1d',
   bus: 'width:12px;height:12px;border-radius:3px;background:#2563eb;border:2px solid #fff',
   exit: 'min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:#16a34a;border:2px solid #fff;color:#fff;font:700 10px/14px system-ui;text-align:center',
   exitDot: 'width:7px;height:7px;border-radius:50%;background:#16a34a;border:1px solid #fff',
