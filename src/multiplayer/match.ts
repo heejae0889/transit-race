@@ -20,10 +20,22 @@ export function waitingPlayers(players: RoomPlayer[]): RoomPlayer[] {
     .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
 }
 
-/** 누가 나를 넣은 매칭이 있으면 그것 */
-export function myMatch(players: RoomPlayer[], myId: string): MatchPlan | null {
-  for (const p of players) if (p.match?.ids.includes(myId)) return p.match;
+/** 누가 나를 넣은 매칭이 있으면 그것 (출발 시각이 지난 옛 매칭은 무시) */
+export function myMatch(players: RoomPlayer[], myId: string, now: number): MatchPlan | null {
+  for (const p of players) if (p.match?.ids.includes(myId) && p.match.startAt > now) return p.match;
   return null;
+}
+
+/** 매칭 결과는 상태(presence)와 함께 바로 알림(broadcast)으로도 보낸다. 그 알림의 글 */
+export const MATCH_MSG_PREFIX = 'MATCH ';
+export function parseMatchMsg(text: string): MatchPlan | null {
+  if (!text.startsWith(MATCH_MSG_PREFIX)) return null;
+  try {
+    const m = JSON.parse(text.slice(MATCH_MSG_PREFIX.length)) as MatchPlan;
+    return typeof m.code === 'string' && Array.isArray(m.ids) && Number.isInteger(m.seed) && Number.isInteger(m.startAt) ? m : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

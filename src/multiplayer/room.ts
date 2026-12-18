@@ -126,7 +126,8 @@ class SupabaseTransport implements RoomTransport {
     ch.on('broadcast', { event: 'chat' }, ({ payload }) => onChat(payload as ChatMsg));
     ch.on('presence', { event: 'sync' }, () => {
       const state = ch.presenceState<PlayerMeta>();
-      onChange(Object.entries(state).map(([id, metas]) => ({ ...(metas[0] as unknown as PlayerMeta), id })));
+      // 같은 사람이 상태를 바꾸면 잠깐 옛 상태와 새 상태가 같이 있을 수 있다: 가장 나중 것을 쓴다
+      onChange(Object.entries(state).map(([id, metas]) => ({ ...(metas[metas.length - 1] as unknown as PlayerMeta), id })));
     });
     await new Promise<void>((resolve, reject) => {
       ch.subscribe(async (status) => {

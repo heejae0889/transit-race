@@ -173,7 +173,7 @@ export default function RoomGame({
   return (
     <>
       <GameClient key={round.no} room={roomProps!} />
-      <Countdown startAt={round.startAt} seed={round.seed} players={Math.max(rows.length, round.no === 1 ? (matchSize ?? 0) : 0)} />
+      <Countdown startAt={round.startAt} seed={round.seed} players={rows.length} />
     </>
   );
 }
