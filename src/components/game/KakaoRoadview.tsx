@@ -2,14 +2,12 @@
 'use client';
 
 import { memo, useEffect, useRef, useState } from 'react';
-import { bearingDeg, distanceMeters, normalizeAngle, offsetPoint, type LatLng } from '@/game/geo';
-import { CAMERA_HEIGHT_M, clickBearing, clickGroundDistance, roadviewFov } from './clickBearing';
+import { distanceMeters, offsetPoint, type LatLng } from '@/game/geo';
+import { clickBearing, clickGroundDistance, roadviewFov } from './clickBearing';
 import { loadKakao } from './kakao';
 
 type Props = {
   position: LatLng;
-  /** 도착지: 그 자리에 하늘로 솟는 빛기둥(신호기)을 세운다 */
-  beacon?: LatLng;
   onMoved: (pos: LatLng) => void;
   onPan: (pan: number) => void;
 };
@@ -41,16 +39,13 @@ function hideNavigationLayer(container: HTMLElement) {
   }
 }
 
-function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
+function KakaoRoadview({ position, onMoved, onPan }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const rv = useRef<any>(null);
   const client = useRef<any>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // 빛기둥 위치 계산용: 지금 보는 방향·기울기·확대, 화면 크기
-  const [view, setView] = useState<{ pan: number; tilt: number; zoom: number } | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const cb = useRef({ onMoved, onPan });
   useEffect(() => {
@@ -121,9 +116,7 @@ function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
         observer.observe(el.current, { childList: true, subtree: true });
         observerRef.current = observer;
         kakao.maps.event.addListener(rv.current, 'init', () => {
-          const vp = rv.current.getViewpoint();
-          cb.current.onPan(vp.pan); // 처음 바라보는 방향도 지도에 반영
-          setView({ pan: vp.pan, tilt: vp.tilt ?? 0, zoom: vp.zoom ?? 0 });
+          cb.current.onPan(rv.current.getViewpoint().pan); // 처음 바라보는 방향도 지도에 반영
         });
         kakao.maps.event.addListener(rv.current, 'position_changed', () => {
           const p = rv.current.getPosition();
@@ -131,9 +124,7 @@ function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
           cb.current.onMoved({ lat: p.getLat(), lng: p.getLng() });
         });
         kakao.maps.event.addListener(rv.current, 'viewpoint_changed', () => {
-          const vp = rv.current.getViewpoint();
-          cb.current.onPan(vp.pan);
-          setView({ pan: vp.pan, tilt: vp.tilt ?? 0, zoom: vp.zoom ?? 0 });
+          cb.current.onPan(rv.current.getViewpoint().pan);
         });
         jumpTo(position, 60);
       })
@@ -174,15 +165,6 @@ function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 화면 크기 (빛기둥 위치 계산용)
-  useEffect(() => {
-    const node = wrap.current;
-    if (!node) return;
-    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
-    ro.observe(node);
-    return () => ro.disconnect();
-  }, []);
-
   // 하차·출구 선택처럼 바깥에서 위치가 바뀌면 그 자리로 이동
   useEffect(() => {
     if (!rv.current || !window.kakao) return;
@@ -196,7 +178,6 @@ function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
   return (
     <div ref={wrap} className="absolute inset-0">
       <div ref={el} className="absolute inset-0" />
-      {beacon && view && size.w > 0 && <Beacon me={position} target={beacon} view={view} width={size.w} height={size.h} />}
       {ripple && (
         <span
           key={ripple.key}
@@ -209,82 +190,6 @@ function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
         <div className="absolute left-1/2 top-28 -translate-x-1/2 rounded-lg bg-black/80 px-4 py-2 text-sm text-amber-300">
           {error}
         </div>
-      )}
-    </div>
-  );
-}
-
-const rad = (d: number) => (d * Math.PI) / 180;
-
-/**
- * 도착지 빛기둥 (마인크래프트 신호기처럼): 도착지 바닥에서 하늘로 솟는 노란 빛.
- * 로드뷰 사진 위에 직접 그린다. 보는 방향·기울기·확대로 화면 위치를 계산해서, 몇 km 떨어져 있어도 보인다
- * (건물에 가려지지는 않는다: 멀리서도 방향을 알 수 있게)
- */
-function Beacon({
-  me,
-  target,
-  view,
-  width,
-  height,
-}: {
-  me: LatLng;
-  target: LatLng;
-  view: { pan: number; tilt: number; zoom: number };
-  width: number;
-  height: number;
-}) {
-  const d = distanceMeters(me, target);
-  if (d < 1) return null;
-  const hFov = roadviewFov(view.zoom);
-  const delta = normalizeAngle(bearingDeg(me, target) - view.pan); // 화면 정면에서 좌우로 몇 도
-  if (Math.abs(delta) >= hFov / 2 + 10) return null; // 화면 밖
-  const tanH = Math.tan(rad(hFov / 2));
-  const x = width / 2 + (width / 2) * (Math.tan(rad(delta)) / tanH);
-  // 바닥 지점이 수평선 아래로 몇 도인지 → 세로 위치
-  const vHalfTan = tanH * (height / width);
-  const below = Math.atan(CAMERA_HEIGHT_M / d) - rad(TILT_DOWN_SIGN * view.tilt);
-  const y = Math.min(height, height / 2 + (height / 2) * (Math.tan(below) / vHalfTan));
-  if (y <= 0) return null;
-  // 멀수록 가늘게 (같은 굵기의 기둥이 멀어 보이는 것처럼). 가까워도 너무 굵지 않게
-  const w = Math.max(2, Math.min(10, 500 / d));
-  // 바닥에서 솟는 느낌: 바닥에 납작한 빛 웅덩이를 깔고, 기둥 아래 끝은 그 가운데에서 시작한다
-  const pool = w * 5;
-  return (
-    <div className="pointer-events-none absolute left-0 top-0" style={{ transform: `translate(${x}px, 0)` }} aria-hidden>
-      <div
-        className="absolute"
-        style={{
-          left: -w * 0.9,
-          width: w * 1.8,
-          top: 0,
-          height: y,
-          filter: 'blur(3px)',
-          background: 'linear-gradient(to top, rgba(250,204,21,0.75) 0%, rgba(250,204,21,0.45) 15%, rgba(250,204,21,0.12) 65%, rgba(250,204,21,0) 100%)',
-        }}
-      />
-      <div
-        className="absolute"
-        style={{
-          left: -w * 0.25,
-          width: w * 0.5,
-          top: 0,
-          height: y,
-          background: 'linear-gradient(to top, rgba(255,255,235,1) 0%, rgba(255,244,170,0.9) 20%, rgba(255,236,120,0.35) 70%, rgba(255,236,120,0) 100%)',
-        }}
-      />
-      {y < height && (
-        <div
-          className="absolute rounded-[50%]"
-          style={{
-            left: -pool / 2,
-            width: pool,
-            top: y - pool * 0.15,
-            height: pool * 0.3,
-            filter: 'blur(2px)',
-            background: 'radial-gradient(ellipse at center, rgba(255,244,170,0.9) 0%, rgba(250,204,21,0.45) 45%, rgba(250,204,21,0) 75%)',
-          }}
-        />
       )}
     </div>
   );
