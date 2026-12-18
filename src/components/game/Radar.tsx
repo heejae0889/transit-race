@@ -11,11 +11,18 @@ const W = 290;
 const H = 180;
 const PAD_TOP = 70; // 내 위치를 아래쪽에 두기 (GTA처럼 앞쪽이 더 많이 보이게)
 const ZOOM = 16.3;
-const EDGE = 13; // 테두리 안쪽 여백 (px). 테두리에 붙는 표시가 잘리지 않을 만큼
+const FRAME = 2; // 미니맵 검은 테두리 두께 (px)
+const IW = W - FRAME * 2; // 테두리 안쪽 크기
+const IH = H - FRAME * 2;
 
-// 미니맵 위에서 내 위치(화살표)의 화면 좌표
-const CX = W / 2;
-const CY = H / 2 + PAD_TOP / 2;
+// 미니맵 위에서 내 위치(화살표)의 화면 좌표 (테두리 안쪽 기준)
+const CX = IW / 2;
+const CY = IH / 2 + PAD_TOP / 2;
+
+// 지도 밖 표시 크기. 테두리에 붙을 때는 바깥 끝이 미니맵 바깥선에 딱 맞게 (테두리 위에 겹쳐 그린다)
+const EDGE_SIZE = 18;
+const edgeMargin = (kind: RadarTarget['kind']) =>
+  (kind === 'destination' ? (EDGE_SIZE * Math.SQRT2) / 2 : EDGE_SIZE / 2) - FRAME;
 
 export type RadarTarget = { id: string; position: LatLng; kind: 'destination' | 'pin' | 'opponent' };
 
@@ -44,18 +51,18 @@ const metersPerPixel = (lat: number) => (40075016.686 * Math.cos((lat * Math.PI)
  * 내 위치 기준으로 대상의 미니맵 위 좌표를 구한다.
  * 범위 안이면 그 자리, 밖이면 같은 방향으로 테두리에 붙인다 (마인크래프트 지도처럼).
  */
-function radarPoint(me: LatLng, heading: number, target: LatLng) {
+function radarPoint(me: LatLng, heading: number, target: LatLng, m: number) {
   const d = distanceMeters(me, target) / metersPerPixel(me.lat);
   const a = ((bearingDeg(me, target) - heading) * Math.PI) / 180; // 화면 위 = 바라보는 방향
   const vx = Math.sin(a);
   const vy = -Math.cos(a);
   const x = CX + vx * d;
   const y = CY + vy * d;
-  const inside = x >= EDGE && x <= W - EDGE && y >= EDGE && y <= H - EDGE;
+  const inside = x >= 0 && x <= IW && y >= 0 && y <= IH;
   if (inside) return { x, y, inside };
   const t = Math.min(
-    Math.abs(vx) > 1e-6 ? (vx > 0 ? W - EDGE - CX : CX - EDGE) / Math.abs(vx) : Infinity,
-    Math.abs(vy) > 1e-6 ? (vy > 0 ? H - EDGE - CY : CY - EDGE) / Math.abs(vy) : Infinity,
+    Math.abs(vx) > 1e-6 ? (vx > 0 ? IW - m - CX : CX - m) / Math.abs(vx) : Infinity,
+    Math.abs(vy) > 1e-6 ? (vy > 0 ? IH - m - CY : CY - m) / Math.abs(vy) : Infinity,
   );
   return { x: CX + vx * t, y: CY + vy * t, inside };
 }
@@ -66,8 +73,8 @@ function northPoint(heading: number) {
   const vx = Math.sin(a);
   const vy = -Math.cos(a);
   const t = Math.min(
-    Math.abs(vx) > 1e-6 ? (vx > 0 ? W - 12 - CX : CX - 12) / Math.abs(vx) : Infinity,
-    Math.abs(vy) > 1e-6 ? (vy > 0 ? H - 12 - CY : CY - 12) / Math.abs(vy) : Infinity,
+    Math.abs(vx) > 1e-6 ? (vx > 0 ? IW - 10 - CX : CX - 10) / Math.abs(vx) : Infinity,
+    Math.abs(vy) > 1e-6 ? (vy > 0 ? IH - 10 - CY : CY - 10) / Math.abs(vy) : Infinity,
   );
   return { x: CX + vx * t, y: CY + vy * t };
 }
@@ -77,18 +84,22 @@ function Radar(p: Props) {
   const n = northPoint(p.heading);
   return (
     <div className="pointer-events-none select-none" style={{ width: W }}>
-      <div className="relative overflow-hidden border-2 border-black/70 shadow-lg" style={{ width: W, height: H }}>
-        <MiniMap
-          center={p.position}
-          markers={p.markers}
-          interactive={false}
-          bearing={p.heading}
-          padTop={PAD_TOP}
-          zoom={ZOOM}
-          attribution={false}
-        />
+      {/* 지도는 안쪽에서 잘라 그리고, 지도 밖 표시는 테두리 위까지 나올 수 있게 바깥 상자는 자르지 않는다 */}
+      <div className="relative border-black/70 shadow-lg" style={{ width: W, height: H, borderWidth: FRAME }}>
+        <div className="absolute inset-0 overflow-hidden">
+          <MiniMap
+            center={p.position}
+            markers={p.markers}
+            interactive={false}
+            bearing={p.heading}
+            padTop={PAD_TOP}
+            zoom={ZOOM}
+            attribution={false}
+          />
+          <span className="absolute bottom-0.5 right-1 text-[8px] text-black/70">© OpenStreetMap</span>
+        </div>
         {p.targets.map((t) => {
-          const pt = radarPoint(p.position, p.heading, t.position);
+          const pt = radarPoint(p.position, p.heading, t.position, edgeMargin(t.kind));
           return <TargetIcon key={t.id} kind={t.kind} x={pt.x} y={pt.y} edge={!pt.inside} />;
         })}
         <div
@@ -97,7 +108,6 @@ function Radar(p: Props) {
         >
           N
         </div>
-        <span className="absolute bottom-0.5 right-1 text-[8px] text-black/70">© OpenStreetMap</span>
       </div>
       <Hud {...p} />
     </div>
@@ -106,7 +116,7 @@ function Radar(p: Props) {
 
 function TargetIcon({ kind, x, y, edge }: { kind: RadarTarget['kind']; x: number; y: number; edge: boolean }) {
   // 지도 밖(테두리에 붙은) 표시는 더 크고 진하게: 작은 미니맵 가장자리에서도 눈에 띄게
-  const size = edge ? 18 : 14;
+  const size = edge ? EDGE_SIZE : 14;
   const bw = edge ? 3 : 2;
   const glow = edge ? ', 0 0 6px 2px rgba(0,0,0,0.55)' : '';
   const style: React.CSSProperties =
