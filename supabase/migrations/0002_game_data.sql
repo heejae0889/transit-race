@@ -43,6 +43,12 @@ create table if not exists game_routes (
   primary key (region_id, id)
 );
 
+-- API로 쓰는 역할에 표 권한을 준다 (새 프로젝트는 SQL로 만든 표에 자동으로 주지 않을 수 있다)
+--   anon·authenticated: 읽기만 (아래 정책으로 한 번 더 막는다) / service_role: 데이터 올리기
+grant usage on schema public to anon, authenticated, service_role;
+grant select on game_regions, game_stops, game_routes to anon, authenticated;
+grant select, insert, update, delete on game_regions, game_stops, game_routes to service_role;
+
 alter table game_regions enable row level security;
 alter table game_stops enable row level security;
 alter table game_routes enable row level security;
@@ -88,4 +94,4 @@ as $$
   where r.id = rid;
 $$;
 
-grant execute on function game_region_data(text) to anon, authenticated;
+grant execute on function game_region_data(text) to anon, authenticated, service_role;
