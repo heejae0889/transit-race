@@ -17,7 +17,6 @@ export type ChatLine = {
 
 type Props = {
   lines: ChatLine[];
-  placeholder: string;
   onSubmit: (text: string) => void;
 };
 
@@ -25,7 +24,7 @@ const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 
 /** 오른쪽 아래 채팅창 (카카오 로드뷰의 확대·나침반 버튼 자리). Enter로 입력 시작, Esc로 빠져나오기, '/'로 명령어 바로 입력 */
-export default memo(function ChatPanel({ lines, placeholder, onSubmit }: Props) {
+export default memo(function ChatPanel({ lines, onSubmit }: Props) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -93,6 +92,7 @@ export default memo(function ChatPanel({ lines, placeholder, onSubmit }: Props) 
         ref={inputRef}
         value={text}
         maxLength={CHAT_MAX_LEN}
+        aria-label="채팅"
         onChange={(e) => setText(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -110,8 +110,7 @@ export default memo(function ChatPanel({ lines, placeholder, onSubmit }: Props) 
             send();
           }
         }}
-        placeholder={placeholder}
-        className={`w-full shrink-0 rounded-full px-4 py-2 text-sm text-white outline-none backdrop-blur placeholder:text-white/45 ${
+        className={`w-full shrink-0 rounded-full px-4 py-2 text-sm text-white outline-none backdrop-blur ${
           focused ? 'bg-black/75 ring-1 ring-white/40' : 'bg-black/45'
         }`}
       />

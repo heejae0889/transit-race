@@ -431,7 +431,6 @@ export default function GameClient({ room }: { room?: RoomProps } = {}) {
         <ChatPanel
           lines={chatLines}
           onSubmit={onChatSubmit}
-          placeholder={room ? 'Enter로 채팅 · /항복 으로 항복' : '/항복 을 입력하면 항복해요'}
         />
       )}
 
