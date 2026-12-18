@@ -24,7 +24,7 @@ type Props = {
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 
-/** 오른쪽 채팅창 (화면 높이 40%~70% 사이). Enter로 입력 시작, Esc로 빠져나오기, '/'로 명령어 바로 입력 */
+/** 오른쪽 아래 채팅창 (카카오 로드뷰의 확대·나침반 버튼 자리). Enter로 입력 시작, Esc로 빠져나오기, '/'로 명령어 바로 입력 */
 export default memo(function ChatPanel({ lines, placeholder, onSubmit }: Props) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
@@ -65,12 +65,11 @@ export default memo(function ChatPanel({ lines, placeholder, onSubmit }: Props) 
   };
 
   return (
-    // 화면을 위에서부터 5등분했을 때 3번째 칸 시작(40%)부터 4번째 칸 절반(70%)까지
-    <div className="absolute right-4 top-[40%] z-20 flex h-[30%] w-80 flex-col justify-end gap-1.5">
+    <div className="absolute bottom-4 right-4 z-20 flex w-80 flex-col gap-1.5">
       {lines.length > 0 && (
         <div
           ref={listRef}
-          className={`min-h-0 overflow-y-auto rounded-xl px-3 py-2 text-sm leading-snug backdrop-blur transition-colors ${
+          className={`max-h-52 overflow-y-auto rounded-xl px-3 py-2 text-sm leading-snug backdrop-blur transition-colors ${
             focused ? 'bg-black/65' : 'bg-black/40'
           }`}
         >

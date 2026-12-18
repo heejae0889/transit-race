@@ -19,11 +19,24 @@ const TILT_DOWN_SIGN = 1;
 
 const DIRECTION_LABELS = new Set(['동', '서', '남', '북', '북동', '북서', '남동', '남서']);
 
-/** 카카오 로드뷰가 그리는 이동 화살표·방향 표시(동/서 등) 층을 숨긴다. 사진, 줌 버튼, 출처 표시는 그대로 둔다. */
+/**
+ * 카카오 로드뷰가 그리는 것 중 게임에 방해되는 것을 숨긴다. 사진과 출처 표시는 그대로 둔다.
+ *  - 이동 화살표·방향 표시(동/서 등) 층
+ *  - 오른쪽 아래 확대(+)·나침반·축소(−) 버튼 묶음 (그 자리에 채팅창이 있다)
+ */
 function hideNavigationLayer(container: HTMLElement) {
   const span = [...container.querySelectorAll('span')].find((s) => DIRECTION_LABELS.has(s.textContent?.trim() ?? ''));
   const layer = span?.parentElement?.parentElement?.parentElement;
   if (layer && layer.style.display !== 'none') layer.style.display = 'none';
+  // 버튼 묶음: 버튼 3개를 품은 좁은 상자 (클래스 이름이 없어서 모양으로 찾는다)
+  for (const d of container.querySelectorAll<HTMLDivElement>('div')) {
+    if (d.style.display === 'none' || d.querySelectorAll('button').length !== 3) continue;
+    const w = d.getBoundingClientRect().width;
+    const parent = d.parentElement;
+    if (!parent || w >= 80) continue;
+    // 바깥 상자(로드뷰 전체)가 아니라 버튼 묶음 자체만: 부모가 버튼을 더 갖고 있거나, 부모가 훨씬 넓다
+    if (parent.querySelectorAll('button').length > 3 || (w > 0 && parent.getBoundingClientRect().width > 200)) d.style.display = 'none';
+  }
 }
 
 function KakaoRoadview({ position, onMoved, onPan }: Props) {
