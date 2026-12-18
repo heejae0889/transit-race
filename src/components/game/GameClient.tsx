@@ -255,8 +255,8 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
           const s = stateRef.current;
           if (!s || isOver(s.phase)) addLocal({ hint: true, text: '이미 끝난 판이에요.' });
           else setState(giveUp(s, Date.now()));
-        } else addLocal({ hint: true, text: `'${text}'는 없는 명령어예요. 쓸 수 있는 명령어: /항복` });
-        return;
+        }
+        return; // 다른 명령어는 아무 일도 하지 않는다
       }
       if (sendChat) sendChat(text);
       else addLocal({ mine: true, name: '나', text });
