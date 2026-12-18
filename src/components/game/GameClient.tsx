@@ -378,7 +378,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
       {/* 메인 화면: 걷기 = 로드뷰, 탑승 중 = 지도 */}
       <div className="absolute inset-0">
         {useKakao ? (
-          <KakaoRoadview position={state.position} onMoved={onMoved} onPan={onPan} />
+          <KakaoRoadview position={state.position} onMoved={onMoved} onPan={onPan} beacon={problem.destination} />
         ) : (
           <MockStreetView
             position={state.position}

@@ -8,6 +8,8 @@ import { loadKakao } from './kakao';
 
 type Props = {
   position: LatLng;
+  /** 도착지: 그 자리에 하늘로 솟는 빛기둥(신호기)을 세운다 */
+  beacon?: LatLng;
   onMoved: (pos: LatLng) => void;
   onPan: (pan: number) => void;
 };
@@ -39,13 +41,41 @@ function hideNavigationLayer(container: HTMLElement) {
   }
 }
 
-function KakaoRoadview({ position, onMoved, onPan }: Props) {
+/** 빛기둥 모양: 아래가 밝고 위로 갈수록 옅어지는 노란 기둥 (내용 상자는 크기 0, 그 점이 바닥) */
+function makeBeacon() {
+  const root = document.createElement('div');
+  root.style.cssText = 'position:relative;width:0;height:0;pointer-events:none';
+  const glow = document.createElement('div');
+  glow.style.cssText =
+    'position:absolute;bottom:0;height:2400px;border-radius:999px;' +
+    'background:linear-gradient(to top,rgba(250,204,21,0.85) 0%,rgba(250,204,21,0.55) 12%,rgba(250,204,21,0.18) 55%,rgba(250,204,21,0) 100%);' +
+    'filter:blur(3px)';
+  const core = document.createElement('div');
+  core.style.cssText =
+    'position:absolute;bottom:0;height:2400px;border-radius:999px;' +
+    'background:linear-gradient(to top,rgba(255,255,235,1) 0%,rgba(255,244,170,0.9) 15%,rgba(255,236,120,0.35) 60%,rgba(255,236,120,0) 100%)';
+  root.append(glow, core);
+  return { root, glow, core };
+}
+
+/** 멀리 있을수록 가늘게 (실제 굵기가 같은 기둥처럼), 너무 가늘거나 굵지는 않게 */
+function sizeBeacon(b: ReturnType<typeof makeBeacon>, distanceM: number) {
+  const w = Math.max(4, Math.min(40, 2400 / Math.max(distanceM, 1)));
+  b.glow.style.width = `${w * 2.2}px`;
+  b.glow.style.left = `${-w * 1.1}px`;
+  b.core.style.width = `${w * 0.55}px`;
+  b.core.style.left = `${-w * 0.275}px`;
+}
+
+function KakaoRoadview({ position, onMoved, onPan, beacon }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
   const rv = useRef<any>(null);
   const client = useRef<any>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false); // 로드뷰가 처음 사진을 띄운 뒤
+  const beaconRef = useRef<{ overlay: any; view: ReturnType<typeof makeBeacon> } | null>(null);
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const cb = useRef({ onMoved, onPan });
   useEffect(() => {
@@ -117,6 +147,7 @@ function KakaoRoadview({ position, onMoved, onPan }: Props) {
         observerRef.current = observer;
         kakao.maps.event.addListener(rv.current, 'init', () => {
           cb.current.onPan(rv.current.getViewpoint().pan); // 처음 바라보는 방향도 지도에 반영
+          setReady(true);
         });
         kakao.maps.event.addListener(rv.current, 'position_changed', () => {
           const p = rv.current.getPosition();
@@ -164,6 +195,31 @@ function KakaoRoadview({ position, onMoved, onPan }: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 도착지 빛기둥: 로드뷰가 뜬 뒤 도착지 좌표에 세운다
+  useEffect(() => {
+    const kakao = window.kakao;
+    if (!ready || !kakao || !rv.current || !beacon) return;
+    const view = makeBeacon();
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(beacon.lat, beacon.lng),
+      content: view.root,
+      xAnchor: 0,
+      yAnchor: 0,
+      zIndex: 1,
+    });
+    overlay.setMap(rv.current);
+    beaconRef.current = { overlay, view };
+    return () => {
+      overlay.setMap(null);
+      beaconRef.current = null;
+    };
+  }, [ready, beacon?.lat, beacon?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 걸을 때마다 빛기둥 굵기 맞추기
+  useEffect(() => {
+    if (beaconRef.current && beacon) sizeBeacon(beaconRef.current.view, distanceMeters(position, beacon));
+  }, [position, beacon, ready]);
 
   // 하차·출구 선택처럼 바깥에서 위치가 바뀌면 그 자리로 이동
   useEffect(() => {
