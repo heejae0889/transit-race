@@ -84,6 +84,8 @@ export type RoomProps = {
   onFinish: (r: PlayerResult) => void;
   onNextRound: () => void;
   nextRoundBusy: boolean;
+  /** 랜덤 매칭으로 모인 방 ("한 판 더"는 새로 매칭) */
+  matchRoom: boolean;
   /** 같이 출발한 상대가 모두 나가거나 포기함 → 아직 달리는 나는 바로 이긴다 */
   autoWin: boolean;
   /** 아직 달리는 상대들의 실시간 위치 */
@@ -492,7 +494,7 @@ export default function GameClient({ room, seed }: { room?: RoomProps; seed?: nu
       {/* 결과 */}
       {ended &&
         (room ? (
-          <MultiResult state={state} rows={room.rows} isHost={room.isHost} onNextRound={room.onNextRound} busy={room.nextRoundBusy} />
+          <MultiResult state={state} rows={room.rows} isHost={room.isHost} onNextRound={room.onNextRound} busy={room.nextRoundBusy} matchRoom={room.matchRoom} />
         ) : (
           <ResultModal state={state} onNew={restartNew} />
         ))}

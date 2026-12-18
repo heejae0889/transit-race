@@ -145,6 +145,7 @@ export default function RoomGame({
             onFinish,
             onNextRound: start,
             nextRoundBusy: busy,
+            matchRoom: matchSize !== null,
             autoWin,
             opponents,
             onPosition: sendPosition,
@@ -153,7 +154,7 @@ export default function RoomGame({
             onChat: sendChat,
           }
         : null,
-    [round, isHost, rows, onFinish, start, busy, autoWin, opponents, sendPosition, myId, chat, sendChat],
+    [round, isHost, rows, onFinish, start, busy, autoWin, opponents, sendPosition, myId, chat, sendChat, matchSize],
   );
 
   if (room.status === 'connecting') return <Center>방에 들어가는 중…</Center>;

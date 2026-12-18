@@ -17,9 +17,11 @@ type Props = {
   isHost: boolean;
   onNextRound: () => void;
   busy: boolean;
+  /** 랜덤 매칭으로 모인 방: 다음 판은 이 방에서 이어 하지 않고 새로 매칭한다 */
+  matchRoom: boolean;
 };
 
-export default function MultiResult({ state, rows, isHost, onNextRound, busy }: Props) {
+export default function MultiResult({ state, rows, isHost, onNextRound, busy, matchRoom }: Props) {
   const mine = finishSummary(state);
   const myRow = rows.find((r) => r.me);
   const running = rows.filter((r) => r.state === 'running').length;
@@ -65,7 +67,15 @@ export default function MultiResult({ state, rows, isHost, onNextRound, busy }: 
           >
             메인 화면으로
           </Link>
-          {isHost ? (
+          {matchRoom ? (
+            // 상대가 나갔을 수도 있으니 이 방에서 이어 하지 않고, 처음 멀티플레이처럼 다시 상대를 찾는다
+            <Link
+              href="/play?match=1"
+              className="flex-1 rounded-full bg-[#2f7cf6] py-4 text-center text-lg font-bold text-white hover:bg-[#4a8ef8]"
+            >
+              한 판 더
+            </Link>
+          ) : isHost ? (
             <button
               onClick={onNextRound}
               disabled={busy}
