@@ -96,10 +96,10 @@ export type RoomProps = {
   onChat: (text: string, system?: boolean) => void;
 };
 
-export default function GameClient({ room }: { room?: RoomProps } = {}) {
+export default function GameClient({ room, seed }: { room?: RoomProps; seed?: number } = {}) {
   // 이 화면은 브라우저에서만 그려지므로(PlayLoader, ssr: false) 처음부터 바로 게임을 만든다
   const [state, setState] = useState<GameState | null>(() =>
-    room ? createGame(makeProblem(room.seed), room.startAt) : createGame(makeProblem(seedFromUrl()), Date.now()),
+    room ? createGame(makeProblem(room.seed), room.startAt) : createGame(makeProblem(seed ?? seedFromUrl()), Date.now()),
   );
   const problem = (state as GameState).problem;
   const useKakao = Boolean(KAKAO_JS_KEY);

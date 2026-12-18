@@ -168,7 +168,7 @@
   align-items: center;
   gap: 12px;
 }
-/* 친구와 같이: 노란 버튼 옆의 조용한 두 번째 선택지 */
+/* 멀티플레이(랜덤 매칭): 노란 버튼 옆의 조용한 두 번째 선택지 */
 .ctaFriend {
   display: inline-block;
   padding: 14px 24px;
@@ -183,8 +183,24 @@
   border-color: var(--sign);
   background: rgba(246, 245, 240, 0.06);
 }
+/* 커스텀(친구 방 만들기): 멀티플레이 옆, 한 단계 더 조용하게 */
+.ctaCustom {
+  display: inline-block;
+  padding: 14px 20px;
+  border-radius: 999px;
+  border: 2px dashed rgba(246, 245, 240, 0.35);
+  color: rgba(246, 245, 240, 0.85);
+  font-family: 'Do Hyeon', sans-serif;
+  font-size: 22px;
+  text-decoration: none;
+}
+.ctaCustom:hover {
+  border-color: var(--sign);
+  color: var(--sign);
+}
 .cta:focus-visible,
 .ctaFriend:focus-visible,
+.ctaCustom:focus-visible,
 .boardGo:focus-visible {
   outline: 3px solid var(--sign);
   outline-offset: 3px;

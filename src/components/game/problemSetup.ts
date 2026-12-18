@@ -13,9 +13,9 @@ function devStart(): LatLng | null {
 }
 
 /** 주소의 ?seed= 로 같은 문제를 다시 풀 수 있다. 없으면 무작위 */
-export function seedFromUrl(): number {
-  if (typeof window === 'undefined') return randomSeed();
-  const raw = new URLSearchParams(window.location.search).get('seed');
+export function seedFromUrl(search?: string): number {
+  if (search === undefined && typeof window === 'undefined') return randomSeed();
+  const raw = new URLSearchParams(search ?? window.location.search).get('seed');
   const v = raw === null || raw.trim() === '' ? NaN : Number(raw);
   return Number.isInteger(v) && v >= 0 ? v : randomSeed();
 }

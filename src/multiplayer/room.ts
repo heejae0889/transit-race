@@ -32,7 +32,11 @@ export type PlayerMeta = {
   joinedAt: number;
   round: RoomRound | null; // 이 사람이 알고 있는 가장 최근 판
   result: (PlayerResult & { roundNo: number }) | null;
+  /** 랜덤 매칭 대기열에서만: 대기열 맨 앞 사람이 정한 매칭 (이 방 코드로 이 사람들이 간다) */
+  match?: MatchPlan | null;
 };
+
+export type MatchPlan = { code: string; ids: string[] };
 
 export type RoomPlayer = PlayerMeta & { id: string };
 

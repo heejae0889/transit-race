@@ -9,6 +9,9 @@ import { useRoom } from '@/multiplayer/useRoom';
 import GameClient, { type RankRow } from './GameClient';
 import { makeProblem, pickPlayableSeed } from './problemSetup';
 
+/** 매칭된 방에서 아직 안 들어온 사람을 기다리는 시간 */
+const MATCH_JOIN_WAIT_MS = 6000;
+
 function useNow(ms: number) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -18,7 +21,7 @@ function useNow(ms: number) {
   return now;
 }
 
-export default function RoomGame({ code }: { code: string }) {
+export default function RoomGame({ code, matchSize = null }: { code: string; matchSize?: number | null }) {
   const room = useRoom(code);
   const { snap, meta, myId, isHost, startRound, reportResult, positions, sendPosition, chat, sendChat } = room;
   const [busy, setBusy] = useState(false);
@@ -86,6 +89,15 @@ export default function RoomGame({ code }: { code: string }) {
       setBusy(false);
     }
   }, [startRound]);
+  // 랜덤 매칭으로 모인 방: 방장이 모두 들어오면 바로 출발한다.
+  // 누가 안 들어오면 잠깐 기다렸다가, 2명 이상이면 있는 사람끼리 출발
+  const present = snap.players.length;
+  useEffect(() => {
+    if (!matchSize || round || !isHost || room.status !== 'connected' || busy || present < 2) return;
+    const id = setTimeout(() => void start(), present >= matchSize ? 300 : MATCH_JOIN_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [matchSize, round, isHost, room.status, busy, present, start]);
+
   const onFinish = useCallback(
     (r: PlayerResult) => {
       reportResult(r);
@@ -133,7 +145,8 @@ export default function RoomGame({ code }: { code: string }) {
       </Center>
     );
 
-  if (!playing || !round) return <Lobby room={room} code={code} busy={busy} onStart={start} midRound={round !== null} rows={rows} />;
+  if (!playing || !round)
+    return <Lobby room={room} code={code} busy={busy} onStart={start} midRound={round !== null} rows={rows} matchSize={matchSize} />;
 
   return (
     <>
@@ -169,6 +182,7 @@ function Lobby({
   onStart,
   midRound,
   rows,
+  matchSize,
 }: {
   room: ReturnType<typeof useRoom>;
   code: string;
@@ -176,6 +190,7 @@ function Lobby({
   onStart: () => void;
   midRound: boolean;
   rows: RankRow[];
+  matchSize: number | null;
 }) {
   const [name, setName] = useState(room.meta.name);
   const [copied, setCopied] = useState(false);
@@ -196,17 +211,22 @@ function Lobby({
         <Link href="/" className="text-sm text-white/50 hover:text-white">
           대중교통 레이스
         </Link>
-        <h1 className="mt-3 text-3xl font-bold">
-          방 <span className="tracking-widest text-yellow-300">{code}</span>
-        </h1>
-
-        <p className="mt-6 text-sm text-white/70">친구에게 이 링크를 보내면 같은 방에 들어와요.</p>
-        <div className="mt-2 flex gap-2">
-          <input readOnly value={link} className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-sm text-white/80" onFocus={(e) => e.target.select()} />
-          <button onClick={copy} className="rounded-lg bg-white/10 px-4 text-sm hover:bg-white/20">
-            {copied ? '복사됨' : '복사'}
-          </button>
-        </div>
+        {matchSize ? (
+          <h1 className="mt-3 text-3xl font-bold">랜덤 매칭</h1>
+        ) : (
+          <>
+            <h1 className="mt-3 text-3xl font-bold">
+              방 <span className="tracking-widest text-yellow-300">{code}</span>
+            </h1>
+            <p className="mt-6 text-sm text-white/70">친구에게 이 링크를 보내면 같은 방에 들어와요.</p>
+            <div className="mt-2 flex gap-2">
+              <input readOnly value={link} className="min-w-0 flex-1 rounded-lg bg-black/30 px-3 py-2 text-sm text-white/80" onFocus={(e) => e.target.select()} />
+              <button onClick={copy} className="rounded-lg bg-white/10 px-4 text-sm hover:bg-white/20">
+                {copied ? '복사됨' : '복사'}
+              </button>
+            </div>
+          </>
+        )}
 
         <label className="mt-6 block text-sm text-white/70" htmlFor="room-name">
           내 이름
@@ -244,6 +264,23 @@ function Lobby({
                 </li>
               ))}
             </ul>
+          </div>
+        ) : matchSize ? (
+          <div className="mt-8 rounded-lg bg-black/20 py-4 text-center text-white/80">
+            {busy ? (
+              '문제를 고르는 중…'
+            ) : room.snap.players.length >= 2 ? (
+              <>
+                모두 들어오면 바로 출발해요 ({room.snap.players.length}/{matchSize}명)
+              </>
+            ) : (
+              <>
+                <p>상대가 들어오기를 기다리는 중…</p>
+                <Link href="/play?match=1" className="mt-2 inline-block text-sm text-sky-300 underline">
+                  다시 찾기
+                </Link>
+              </>
+            )}
           </div>
         ) : room.isHost ? (
           <button

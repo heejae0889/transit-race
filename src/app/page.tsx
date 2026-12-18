@@ -73,8 +73,11 @@ export default function Home() {
             <Link href="/play" className={s.cta}>
               바로 출발
             </Link>
-            <Link href="/play?room=new" className={s.ctaFriend}>
-              친구와 같이
+            <Link href="/play?match=1" className={s.ctaFriend}>
+              멀티플레이
+            </Link>
+            <Link href="/play?room=new" className={s.ctaCustom} title="방을 만들고 링크로 친구를 불러요">
+              커스텀
             </Link>
           </div>
           <p className={s.pcOnly}>
