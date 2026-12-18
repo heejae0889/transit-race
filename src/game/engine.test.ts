@@ -144,7 +144,7 @@ describe('engine', () => {
   it('도착지 근처에 와도, 도착지 쪽을 바라봐야 끝난다', () => {
     let s = createGame(PROBLEM, T0);
     s = setHeading(s, 270, T0); // 서쪽을 보고
-    s = setPosition(s, offsetPoint(PROBLEM.destination, 270, 15), T0); // 도착지 서쪽 15m (도착지는 동쪽)
+    s = setPosition(s, offsetPoint(PROBLEM.destination, 270, 10), T0); // 도착지 서쪽 10m (도착지는 동쪽)
     expect(s.walkedM).toBeGreaterThan(800); // 출발지에서 여기까지 걸은 거리
     expect(s.phase.kind).toBe('walking');
     s = setHeading(s, 80, T0 + 100); // 동쪽(80°)으로 돌아보면

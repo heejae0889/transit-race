@@ -3,7 +3,7 @@
 import { bearingDeg, distanceMeters, isWithin, normalizeAngle, type LatLng } from './geo';
 
 export const BOARDING_RADIUS_M = 25; // 정류장·출구 앞 도로에서 탈 수 있게 (로드뷰 사진은 차도 한가운데라 16m도 빡빡했음)
-export const ARRIVAL_RADIUS_M = 30;
+export const ARRIVAL_RADIUS_M = 15; // 도착지에 이만큼 다가가서 바라봐야 끝난다
 export const OPPONENT_VISIBLE_RADIUS_M = 50;
 export const MAX_PINS = 1;
 /** 대중교통은 순간이동, 대신 실제로 걸렸을 1분(대기 포함)마다 기록에 붙는 벌점 (초) */

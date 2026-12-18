@@ -93,8 +93,8 @@ describe('rules', () => {
     expect(boardableStops(GANGNAM, stops).map((s) => s.id)).toEqual(['a']);
   });
   it('도착 판정 30m', () => {
-    expect(hasArrived(GANGNAM, offsetPoint(GANGNAM, 45, 25))).toBe(true);
-    expect(hasArrived(GANGNAM, offsetPoint(GANGNAM, 45, 40))).toBe(false);
+    expect(hasArrived(GANGNAM, offsetPoint(GANGNAM, 45, 10))).toBe(true);
+    expect(hasArrived(GANGNAM, offsetPoint(GANGNAM, 45, 20))).toBe(false);
   });
   it('가까울수록 거리 점수가 높다', () => {
     const start = distanceMeters(GANGNAM, YEOKSAM);

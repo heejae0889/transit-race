@@ -246,33 +246,46 @@ function Beacon({
   const below = Math.atan(CAMERA_HEIGHT_M / d) - rad(TILT_DOWN_SIGN * view.tilt);
   const y = Math.min(height, height / 2 + (height / 2) * (Math.tan(below) / vHalfTan));
   if (y <= 0) return null;
-  // 멀수록 가늘게 (같은 굵기의 기둥이 멀어 보이는 것처럼)
-  const w = Math.max(4, Math.min(48, 2600 / d));
+  // 멀수록 가늘게 (같은 굵기의 기둥이 멀어 보이는 것처럼). 가까워도 너무 굵지 않게
+  const w = Math.max(2, Math.min(10, 500 / d));
+  // 바닥에서 솟는 느낌: 바닥에 납작한 빛 웅덩이를 깔고, 기둥 아래 끝은 그 가운데에서 시작한다
+  const pool = w * 5;
   return (
     <div className="pointer-events-none absolute left-0 top-0" style={{ transform: `translate(${x}px, 0)` }} aria-hidden>
       <div
         className="absolute"
         style={{
-          left: -w * 1.2,
-          width: w * 2.4,
+          left: -w * 0.9,
+          width: w * 1.8,
           top: 0,
           height: y,
-          borderRadius: 999,
-          filter: 'blur(4px)',
-          background: 'linear-gradient(to top, rgba(250,204,21,0.8) 0%, rgba(250,204,21,0.5) 15%, rgba(250,204,21,0.15) 65%, rgba(250,204,21,0) 100%)',
+          filter: 'blur(3px)',
+          background: 'linear-gradient(to top, rgba(250,204,21,0.75) 0%, rgba(250,204,21,0.45) 15%, rgba(250,204,21,0.12) 65%, rgba(250,204,21,0) 100%)',
         }}
       />
       <div
         className="absolute"
         style={{
-          left: -w * 0.3,
-          width: w * 0.6,
+          left: -w * 0.25,
+          width: w * 0.5,
           top: 0,
           height: y,
-          borderRadius: 999,
           background: 'linear-gradient(to top, rgba(255,255,235,1) 0%, rgba(255,244,170,0.9) 20%, rgba(255,236,120,0.35) 70%, rgba(255,236,120,0) 100%)',
         }}
       />
+      {y < height && (
+        <div
+          className="absolute rounded-[50%]"
+          style={{
+            left: -pool / 2,
+            width: pool,
+            top: y - pool * 0.15,
+            height: pool * 0.3,
+            filter: 'blur(2px)',
+            background: 'radial-gradient(ellipse at center, rgba(255,244,170,0.9) 0%, rgba(250,204,21,0.45) 45%, rgba(250,204,21,0) 75%)',
+          }}
+        />
+      )}
     </div>
   );
 }
