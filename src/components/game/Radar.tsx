@@ -96,7 +96,7 @@ function Radar(p: Props) {
             zoom={ZOOM}
             attribution={false}
           />
-          <span className="absolute bottom-0.5 right-1 text-[8px] text-black/70">© OpenStreetMap</span>
+          <span className="absolute bottom-0.5 right-1 text-[8px] text-black/70">OpenFreeMap © OpenStreetMap</span>
         </div>
         {p.targets.map((t) => {
           const pt = radarPoint(p.position, p.heading, t.position, edgeMargin(t.kind));

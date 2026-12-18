@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LngLatBounds, Map as MapLibreMap, Marker, Popup, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
+import { LngLatBounds, Map as MapLibreMap, Marker, Popup, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapMouseEvent, type MapOptions } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLng } from '@/game/geo';
 
@@ -64,21 +64,23 @@ type Props = {
   onPick?: (pos: LatLng) => void;
 };
 
-// 개발용 기본 지도: OpenStreetMap 타일. 서비스 출시 전에 타일 제공 서비스(NEXT_PUBLIC_MAP_STYLE_URL)로 바꾼다.
-const OSM_STYLE: MapOptions['style'] = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '© OpenStreetMap contributors',
-    },
-  },
-  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
-};
+// 지도: OpenFreeMap (OpenStreetMap 데이터의 벡터 타일, 무료·키 없음·사용량 제한 없음).
+// 다른 지도 서비스로 바꾸려면 NEXT_PUBLIC_MAP_STYLE_URL 에 스타일 주소를 넣는다.
+const STYLE: MapOptions['style'] = process.env.NEXT_PUBLIC_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
+/** OpenFreeMap이 요청하는 출처 표시 */
+const ATTRIBUTION =
+  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+/** 글자는 한국어 이름만 (기본 스타일은 로마자 + 한글을 같이 쓴다) */
+const KOREAN_NAME: ExpressionSpecification = ['coalesce', ['get', 'name:nonlatin'], ['get', 'name']];
 
-const STYLE: MapOptions['style'] = process.env.NEXT_PUBLIC_MAP_STYLE_URL || OSM_STYLE;
+/** 이름을 쓰는 글자 층을 한국어 이름으로 바꾼다 (도로 번호 표지판 같은 건 그대로) */
+function applyKoreanLabels(m: MapLibreMap) {
+  for (const layer of m.getStyle().layers ?? []) {
+    if (layer.type !== 'symbol') continue;
+    const field = m.getLayoutProperty(layer.id, 'text-field');
+    if (field && JSON.stringify(field).includes('"name')) m.setLayoutProperty(layer.id, 'text-field', KOREAN_NAME);
+  }
+}
 
 const MARKER_STYLE: Record<MapMarker['kind'], string> = {
   me: 'width:16px;height:16px;border-radius:50%;background:#0ea5e9;border:3px solid #fff;box-shadow:0 0 0 2px #0ea5e9',
@@ -123,12 +125,13 @@ export default function MiniMap({
       zoom,
       bearing,
       interactive,
-      attributionControl: attribution ? { compact: true } : false,
+      attributionControl: attribution ? { compact: true, customAttribution: ATTRIBUTION } : false,
       // 더블클릭은 핑 찍기에 쓰므로 확대는 끈다. 확대·축소는 마우스 휠 / 트랙패드 두 손가락 위아래(scrollZoom 기본값)
       doubleClickZoom: false,
     });
     m.on('load', () => {
       loaded.current = true;
+      applyKoreanLabels(m);
       m.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       m.addLayer({
         id: 'route',

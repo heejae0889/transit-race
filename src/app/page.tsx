@@ -141,10 +141,12 @@ export default function Home() {
 
         <footer className={s.foot}>
           로드뷰 © Kakao · 버스 정류장·노선: 서울특별시(공공데이터포털) ·
-          지하철역·출구·노선, 지도 ©{" "}
+          지하철역·출구·노선 ©{" "}
           <a href="https://www.openstreetmap.org/copyright">
             OpenStreetMap contributors
-          </a>
+          </a>{" "}
+          · 지도 <a href="https://openfreemap.org">OpenFreeMap</a> ©{" "}
+          <a href="https://www.openmaptiles.org/">OpenMapTiles</a>
           <br />
           소요 시간은 거리로 추정한 값이라 실제와 다를 수 있어요 ·{" "}
           <a href="https://github.com/heejae0889/transit-race">GitHub</a>
