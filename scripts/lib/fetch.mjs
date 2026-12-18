@@ -10,7 +10,7 @@ const FRESH = process.argv.includes('--fresh');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 키를 뺀 주소로 캐시 이름을 만든다 (키가 파일에 남지 않게) */
-export async function cachedFetch(name, url, init, { keyParam } = {}) {
+export async function cachedFetch(name, url, init, { keyParam, accept } = {}) {
   mkdirSync(CACHE_DIR, { recursive: true });
   const publicUrl = keyParam ? url.replace(new RegExp(`${keyParam}=[^&]*`), `${keyParam}=KEY`) : url;
   const hash = createHash('sha1').update(publicUrl + (init?.body ?? '')).digest('hex').slice(0, 16);
@@ -32,6 +32,8 @@ export async function cachedFetch(name, url, init, { keyParam } = {}) {
   } catch {
     throw new Error(`${name}: JSON이 아닌 응답이 왔어요 → ${text.slice(0, 300)}`);
   }
+  // 오류 응답(한도 초과·키 오류 등)은 저장하지 않는다: 다시 실행하면 그 요청부터 새로 한다
+  if (accept && !accept(body)) return body;
   writeFileSync(file, JSON.stringify({ url: publicUrl, savedAt: new Date().toISOString(), body }, null, 1));
   return body;
 }

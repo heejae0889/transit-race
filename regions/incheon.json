@@ -1,0 +1,22 @@
+{
+  "id": "incheon",
+  "name": "인천",
+  "nationwide": true,
+  "order": 10,
+  "description": "인천 버스 (TAGO 도시코드 23). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 37.0,
+    "maxLat": 37.98,
+    "minLng": 124.55,
+    "maxLng": 126.8
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "23"
+    ]
+  },
+  "fares": "capital"
+}

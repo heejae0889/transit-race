@@ -1,0 +1,22 @@
+{
+  "id": "sejong",
+  "name": "세종",
+  "nationwide": true,
+  "order": 16,
+  "description": "세종 버스 (TAGO 도시코드 12). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 36.4,
+    "maxLat": 36.74,
+    "minLng": 127.13,
+    "maxLng": 127.4
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "12"
+    ]
+  },
+  "fares": "capital"
+}

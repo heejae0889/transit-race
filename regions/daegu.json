@@ -1,0 +1,22 @@
+{
+  "id": "daegu",
+  "name": "대구",
+  "nationwide": true,
+  "order": 12,
+  "description": "대구 버스 (TAGO 도시코드 22). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 35.6,
+    "maxLat": 36.35,
+    "minLng": 128.35,
+    "maxLng": 128.9
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "22"
+    ]
+  },
+  "fares": "capital"
+}

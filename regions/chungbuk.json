@@ -1,0 +1,22 @@
+{
+  "id": "chungbuk",
+  "name": "충북",
+  "nationwide": true,
+  "order": 22,
+  "description": "충북 버스 (TAGO 도시코드 33). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 36.0,
+    "maxLat": 37.27,
+    "minLng": 127.27,
+    "maxLng": 128.66
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "33"
+    ]
+  },
+  "fares": "capital"
+}

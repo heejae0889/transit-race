@@ -99,19 +99,35 @@ for (const r of data.busRoutes) {
 
 // ---------- 지하철 ----------
 const SUBWAY_KMH = 33; // 표정속도 (정차 포함 평균)
-const stationByName = new Map();
+// 수도권 밖 지하철 지역은 역 이름 앞에 도시를 붙인다 (서울 시청역 ≠ 부산 시청역)
+const stationId = (name) => `s-${region.subway?.idPrefix ?? ''}${name}`;
+// 같은 이름이라도 3km 넘게 떨어져 있으면 다른 역이다 (5호선 양평 ≠ 경의중앙선 양평)
+const SAME_STATION_M = 3000;
+const stationsByName = new Map(); // 이름 → [{ id, name, lat, lng, kind }]
+const stationById = new Map();
 for (const s of data.subwayStations) {
   const name = normStation(s.name);
   if (!name) continue;
-  const prev = stationByName.get(name);
-  // 지하철 태그가 있는 점을 대표 위치로 쓴다
-  if (!prev || (prev.kind !== 'subway' && s.kind === 'subway')) stationByName.set(name, { name, lat: s.lat, lng: s.lng, kind: s.kind });
+  const list = stationsByName.get(name) ?? [];
+  stationsByName.set(name, list);
+  const c = list.find((x) => distM(x, s) < SAME_STATION_M);
+  if (!c) {
+    const st = { id: stationId(list.length ? `${name}~${list.length + 1}` : name), name, lat: s.lat, lng: s.lng, kind: s.kind };
+    list.push(st);
+    stationById.set(st.id, st);
+  } else if (c.kind !== 'subway' && s.kind === 'subway') Object.assign(c, { lat: s.lat, lng: s.lng, kind: s.kind }); // 지하철 태그가 있는 점을 대표 위치로
 }
-const stationId = (name) => `s-${name}`;
+/** 이름으로 역 찾기. 같은 이름이 여러 곳이면 near에 가장 가까운 것 */
+function findStation(rawName, near) {
+  const list = stationsByName.get(normStation(rawName));
+  if (!list?.length) return null;
+  if (list.length === 1 || !near) return list[0];
+  return list.reduce((a, b) => (distM(a, near) <= distM(b, near) ? a : b));
+}
 
 const subwayRoutes = [];
 const runSeen = new Set();
-function addLine(info, names, idSuffix) {
+function addLine(info, names, idSuffix, points) {
   let ids = [];
   const pushRun = () => {
     const list = ids;
@@ -123,7 +139,7 @@ function addLine(info, names, idSuffix) {
     const segKm = [];
     const segMin = [];
     for (let k = 1; k < list.length; k++) {
-      const km = (distM(stationByName.get(list[k - 1].slice(2)), stationByName.get(list[k].slice(2))) * 1.1) / 1000;
+      const km = (distM(stationById.get(list[k - 1]), stationById.get(list[k])) * 1.1) / 1000;
       segKm.push(r1(km));
       segMin.push(Math.max(1, r1((km / SUBWAY_KMH) * 60)));
     }
@@ -140,44 +156,46 @@ function addLine(info, names, idSuffix) {
       estimated: true,
     });
   };
-  for (const n of names) {
-    const st = stationByName.get(normStation(n));
+  let prev = null;
+  names.forEach((n, k) => {
+    // 노선의 정차 지점 좌표가 있으면 그걸로, 없으면(예전에 받은 데이터) 앞 역에 가까운 것으로 고른다
+    const st = findStation(n, points?.[k] ?? prev);
+    if (st) prev = st;
     // 게임 범위 밖으로 나가면 끊는다
     if (!st || !inGame(st)) {
       pushRun();
-      continue;
+      return;
     }
-    const id = stationId(st.name);
-    if (ids[ids.length - 1] !== id) ids.push(id);
-  }
+    if (ids[ids.length - 1] !== st.id) ids.push(st.id);
+  });
   pushRun();
 }
 
 let lines = data.subwayLines?.length ? data.subwayLines : null;
 if (!lines && existsSync(paths.lines)) lines = JSON.parse(readFileSync(paths.lines, 'utf8')).lines;
-if (!lines?.length) console.warn('⚠ 지하철 노선 순서 데이터가 없어요. 지하철을 탈 수 없는 게임 데이터가 돼요.');
+if (!lines?.length && region.subway) console.warn('⚠ 지하철 노선 순서 데이터가 없어요. 지하철을 탈 수 없는 게임 데이터가 돼요.');
 for (const rel of lines ?? []) {
-  const info = lineInfo(rel);
-  if (info) addLine(info, rel.stops, rel.id);
+  const info = lineInfo(rel, region.subway?.city);
+  if (info) addLine(info, rel.stops, rel.id, rel.points);
 }
 
 const exitStops = [];
 const exitSeen = new Set();
 for (const e of data.subwayExits) {
   if (!e.exitNo || !inGame(e)) continue;
-  let name = normStation(e.station);
-  if (!stationByName.has(name)) {
+  let st = e.station ? findStation(e.station, e) : null;
+  if (!st || distM(st, e) > SAME_STATION_M) {
     // 이름이 안 맞으면 350m 안의 가장 가까운 역
-    let best = null;
+    st = null;
     let bd = 350;
-    for (const [n, s] of stationByName) {
+    for (const s of stationById.values()) {
       const d = distM(s, e);
-      if (d < bd) [best, bd] = [n, d];
+      if (d < bd) [st, bd] = [s, d];
     }
-    if (!best) continue;
-    name = best;
+    if (!st) continue;
   }
-  const id = `${stationId(name)}-x${e.exitNo}`;
+  const { name } = st;
+  const id = `${st.id}-x${e.exitNo}`;
   if (exitSeen.has(id)) continue;
   exitSeen.add(id);
   exitStops.push({
@@ -185,16 +203,16 @@ for (const e of data.subwayExits) {
     kind: 'subway_entrance',
     name: `${name}역 ${e.exitNo}번 출구`,
     position: { lat: r6(e.lat), lng: r6(e.lng) },
-    parentId: stationId(name),
+    parentId: st.id,
     exitNo: e.exitNo,
   });
 }
 
 const stationStops = [];
 const dropped = [];
-for (const [name, s] of stationByName) {
+for (const s of stationById.values()) {
   if (!inGame(s)) continue;
-  const id = stationId(name);
+  const { id, name } = s;
   const lineNames = [...new Set(subwayRoutes.filter((r) => r.stopIds.includes(id)).map((r) => r.name))];
   // 노선도 출구도 없는 역(건설 중인 노선 등)은 뺀다
   if (!lineNames.length && !exitStops.some((x) => x.parentId === id)) {
@@ -219,6 +237,7 @@ writeFileSync(paths.game, JSON.stringify(out));
 console.log(`✓ ${paths.game} (${Math.round(JSON.stringify(out).length / 1024)}KB)`);
 console.log(`  버스: 정류장 ${stops.size}, 노선 구간 ${routes.length} (제외: ${Object.entries(skipped).map(([k, v]) => `${k} ${v}`).join(', ') || '없음'})`);
 console.log(`  지하철: 역 ${stationStops.length}, 출구 ${exitStops.length}, 노선 구간 ${subwayRoutes.length} (${[...new Set(subwayRoutes.map((r) => r.name))].join(', ')})`);
-if (dropped.length) console.log(`  뺀 역 (노선·출구 없음): ${dropped.join(', ')}`);
+const few = (list) => (list.length > 40 ? `${list.slice(0, 40).join(', ')} 외 ${list.length - 40}곳` : list.join(', '));
+if (dropped.length) console.log(`  뺀 역 (노선·출구 없음): ${few(dropped)}`);
 const noExit = stationStops.filter((s) => !exitStops.some((e) => e.parentId === s.id)).map((s) => s.name);
-if (noExit.length) console.log(`  ⚠ 출구 없는 역: ${noExit.join(', ')}`);
+if (noExit.length) console.log(`  ⚠ 출구 없는 역: ${few(noExit)}`);

@@ -45,7 +45,7 @@ export async function collectStations(region) {
 
 /** 노선별 역 순서 (운행 계통마다 하나). 실패하면 [] */
 export async function collectLines(region) {
-  const q = `[out:json][timeout:180];rel["route"~"^(subway|train|light_rail)$"](${overpassBbox(region.bbox)})->.r;.r out body;node(r.r);out body;`;
+  const q = `[out:json][timeout:180];rel["route"~"^(subway|train|light_rail|monorail)$"](${overpassBbox(region.bbox)})->.r;.r out body;node(r.r);out body;`;
   const body = await overpass('osmLines', q);
   if (!body) return [];
   const nodes = new Map(body.elements.filter((e) => e.type === 'node').map((e) => [e.id, e]));
@@ -55,9 +55,12 @@ export async function collectLines(region) {
     // 정차 지점(stop…) 순서를 쓰고, 없으면 역(station) 노드를 쓴다
     let picked = memberNodes.filter((m) => /^stop/.test(m.role));
     if (!picked.length) picked = memberNodes.filter((m) => nodes.get(m.ref)?.tags?.railway === 'station');
-    const stops = picked.map((m) => nodes.get(m.ref)?.tags?.name).filter(Boolean);
-    if (stops.length < 2) continue;
-    lines.push({ id: rel.id, route: rel.tags.route, ref: rel.tags.ref ?? null, name: rel.tags.name ?? null, colour: rel.tags.colour ?? null, stops });
+    const named = picked.map((m) => nodes.get(m.ref)).filter((nd) => nd?.tags?.name);
+    if (named.length < 2) continue;
+    const stops = named.map((nd) => nd.tags.name);
+    // 정차 지점 좌표: 같은 이름의 역이 여러 곳일 때(양평 등) 어느 역인지 고르는 데 쓴다
+    const points = named.map((nd) => ({ lat: nd.lat, lng: nd.lon }));
+    lines.push({ id: rel.id, route: rel.tags.route, ref: rel.tags.ref ?? null, name: rel.tags.name ?? null, colour: rel.tags.colour ?? null, stops, points });
   }
   console.log(`  노선 ${lines.length}개 (${[...new Set(lines.map((l) => l.ref ?? l.name))].join(', ')})`);
   return lines;
@@ -77,11 +80,13 @@ const LINE_STYLE = {
   '1': '#0052a4', '2': '#00a84d', '3': '#ef7c1c', '4': '#00a5de', '5': '#996cac', '6': '#cd7c2f', '7': '#747f00',
   '8': '#e6186c', '9': '#bdb092', 신분당: '#d4003b', 수인분당: '#f5a200',
   경의중앙: '#77c4a3', 공항철도: '#0090d2', 경춘: '#0c8e72', 우이신설: '#b7c452', 신림: '#6789ca', 서해: '#8fc31f', 'GTX-A': '#9a6292',
+  인천1: '#7ca8d5', 인천2: '#ed8b00', 김포골드: '#a17800', 의정부: '#fda600', 에버라인: '#509f22', 경강: '#003da5',
 };
 // 노선별 배차(분) — 시간표 연결 전 추정값. 급행은 일반보다 드물다
 const LINE_HEADWAY = {
   '1': 6, '2': 3, '3': 5, '4': 5, '5': 5, '6': 7, '7': 5, '8': 6, '9': 7, 신분당: 5, 수인분당: 7,
   경의중앙: 15, 공항철도: 10, 경춘: 20, 우이신설: 5, 신림: 5, 서해: 20, 'GTX-A': 10,
+  인천1: 7, 인천2: 7, 김포골드: 5, 의정부: 8, 에버라인: 8, 경강: 20,
   '9 급행': 8, '수인분당 급행': 30, '1 급행': 20, '경의중앙 급행': 30, '공항철도 급행': 40,
 };
 // 이름으로 알아보는 노선 (숫자 호선이 아닌 것). 위에서부터 먼저 맞는 것
@@ -95,10 +100,46 @@ const NAMED_LINES = [
   [/신림/, '신림'],
   [/서해/, '서해'],
   [/GTX[- ]?A/i, 'GTX-A'],
+  [/인천\s*(도시철도\s*)?1\s*호선/, '인천1'],
+  [/인천\s*(도시철도\s*)?2\s*호선/, '인천2'],
+  [/김포\s*골드/, '김포골드'],
+  [/의정부\s*경전철|U\s*Line/i, '의정부'],
+  [/에버라인|용인\s*경전철/, '에버라인'],
+  [/경강/, '경강'],
 ];
+const NAMED_LABEL = { 인천1: '인천 1호선', 인천2: '인천 2호선', 김포골드: '김포골드라인', 의정부: '의정부경전철', 에버라인: '용인에버라인', 경강: '경강선' };
 
-/** OSM 노선 관계 → { key, name, color, headwayMin } (모르는 노선은 null) */
-export function lineInfo(rel) {
+// 수도권 밖 도시철도: 지역 설정의 subway.city 로 고른다. 이름에 도시를 붙여 서울 호선과 헷갈리지 않게
+const CITY_LINES = {
+  busan: {
+    label: '부산',
+    named: [[/동해/, '동해', '동해선'], [/김해/, '부산김해', '부산김해경전철']],
+    color: { 1: '#f06a00', 2: '#81bf48', 3: '#bb8c00', 4: '#217dcb', 동해: '#0072bc', 부산김해: '#8652a1' },
+    headway: { 1: 5, 2: 6, 3: 7, 4: 8, 동해: 15, 부산김해: 7 },
+  },
+  daegu: {
+    label: '대구',
+    named: [[/대경/, '대경', '대경선']],
+    color: { 1: '#d93f5c', 2: '#00aa80', 3: '#ffb100', 대경: '#0072bc' },
+    headway: { 1: 6, 2: 6, 3: 7, 대경: 30 },
+  },
+  daejeon: { label: '대전', named: [], color: { 1: '#007448' }, headway: { 1: 7 } },
+  gwangju: { label: '광주', named: [], color: { 1: '#009088' }, headway: { 1: 8 } },
+};
+
+function cityLineInfo(rel, city) {
+  const c = CITY_LINES[city];
+  if (!c) throw new Error(`지하철 도시 "${city}" 는 아직 없어요. 있는 도시: capital, ${Object.keys(CITY_LINES).join(', ')}`);
+  const txt = `${rel.ref ?? ''} ${rel.name ?? ''}`;
+  const named = c.named.find(([re]) => re.test(txt));
+  const base = named?.[1] ?? (txt.match(/(\d)\s*호선/) ?? String(rel.ref ?? '').match(/^(\d)$/))?.[1] ?? null;
+  if (!base || !c.color[base]) return null;
+  return { key: `${city}-${base}`, name: named?.[2] ?? `${c.label} ${base}호선`, color: c.color[base], headwayMin: c.headway[base] ?? 8 };
+}
+
+/** OSM 노선 관계 → { key, name, color, headwayMin } (모르는 노선은 null). city: 지역 설정의 subway.city (기본 수도권) */
+export function lineInfo(rel, city = 'capital') {
+  if (city !== 'capital') return cityLineInfo(rel, city);
   const txt = `${rel.ref ?? ''} ${rel.name ?? ''}`;
   const express = /급행/.test(rel.name ?? '') ? ' 급행' : '';
   let base = NAMED_LINES.find(([re]) => re.test(txt))?.[1] ?? null;
@@ -107,7 +148,7 @@ export function lineInfo(rel) {
   const key = base + express;
   return {
     key,
-    name: (/^\d$/.test(base) ? `${base}호선` : /선$|철도|GTX/.test(base) ? base : `${base}선`) + express,
+    name: (NAMED_LABEL[base] ?? (/^\d$/.test(base) ? `${base}호선` : /선$|철도|GTX/.test(base) ? base : `${base}선`)) + express,
     color: LINE_STYLE[base] ?? rel.colour ?? '#888',
     headwayMin: LINE_HEADWAY[key] ?? 6,
   };

@@ -1,0 +1,21 @@
+{
+  "id": "daegu-subway",
+  "name": "대구·경북 지하철",
+  "nationwide": true,
+  "order": 3,
+  "description": "대구·경북 지하철: 지하철·경전철만 (OpenStreetMap). 버스는 시·도 지역에 있다",
+  "bbox": {
+    "minLat": 35.78,
+    "maxLat": 36.2,
+    "minLng": 128.25,
+    "maxLng": 128.8
+  },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "subway": {
+    "source": "osm",
+    "city": "daegu",
+    "idPrefix": "대구:"
+  },
+  "fares": "capital"
+}

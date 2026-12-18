@@ -1,0 +1,22 @@
+{
+  "id": "gyeonggi",
+  "name": "경기",
+  "nationwide": true,
+  "order": 20,
+  "description": "경기 버스 (TAGO 도시코드 31). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 36.89,
+    "maxLat": 38.3,
+    "minLng": 126.37,
+    "maxLng": 127.86
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "31"
+    ]
+  },
+  "fares": "capital"
+}

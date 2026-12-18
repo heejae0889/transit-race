@@ -1,0 +1,22 @@
+{
+  "id": "daejeon",
+  "name": "대전",
+  "nationwide": true,
+  "order": 14,
+  "description": "대전 버스 (TAGO 도시코드 25). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 36.18,
+    "maxLat": 36.5,
+    "minLng": 127.24,
+    "maxLng": 127.56
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "25"
+    ]
+  },
+  "fares": "capital"
+}

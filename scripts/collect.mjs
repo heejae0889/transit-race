@@ -12,6 +12,7 @@ import { loadEnv } from './lib/env.mjs';
 import { cachedFetch, stats } from './lib/fetch.mjs';
 import { loadRegion } from './lib/region.mjs';
 import { busSource, subwaySource } from './sources/index.mjs';
+import { QuotaError } from './sources/tago.mjs';
 
 const { region, paths } = loadRegion();
 const env = loadEnv();
@@ -26,7 +27,7 @@ try {
   const area = await collectArea(region);
   const { busStops, busRoutes } = await bus.collect(region, env);
 
-  console.log('4) 지하철역·출구');
+  if (!subway.none) console.log('4) 지하철역·출구');
   let stations = await subway.collectStations(region);
   const osmReachable = Boolean(stations);
   let stationSource = subway.name;
@@ -37,7 +38,7 @@ try {
     stationSource = previous.sources?.subway ?? subway.name;
   }
 
-  console.log('5) 지하철 노선 순서');
+  if (!subway.none) console.log('5) 지하철 노선 순서');
   // 역 수집이 서버 문제로 실패했다면 노선도 실패할 가능성이 커서, 기다리지 않고 받아 둔 것을 쓴다
   let lines = osmReachable ? await subway.collectLines(region) : [];
   if (lines.length) {
@@ -45,7 +46,7 @@ try {
   } else if (existsSync(paths.lines)) {
     lines = JSON.parse(readFileSync(paths.lines, 'utf8')).lines;
     console.log(`  받지 못해서, 예전에 받아 둔 노선 ${lines.length}개(${paths.lines})를 그대로 써요.`);
-  } else {
+  } else if (!subway.none) {
     console.log('  받지 못했어요. 지하철을 탈 수 없는 데이터가 돼요. 나중에 다시 실행해 주세요.');
   }
 
@@ -53,7 +54,7 @@ try {
     region,
     area,
     generatedAt: new Date().toISOString(),
-    sources: { bus: bus.name, subway: stationSource },
+    sources: Object.fromEntries(Object.entries({ bus: bus.name, subway: stationSource }).filter(([, v]) => v)),
     busStops,
     busRoutes,
     subwayStations: stations.stations,
@@ -68,7 +69,8 @@ try {
 } catch (e) {
   console.error(`\n✗ 실패: ${e.message}`);
   console.error(`  (지금까지 API 호출 ${stats.calls}번. 받은 응답은 저장돼 있어서 다시 실행하면 이어서 진행돼요)`);
-  process.exit(1);
+  // 3 = 오늘 호출 한도를 다 씀 (all.mjs가 남은 지역을 멈춘다)
+  process.exit(e.name === 'QuotaError' || e instanceof QuotaError ? 3 : 1);
 }
 
 /**

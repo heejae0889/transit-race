@@ -1,0 +1,22 @@
+{
+  "id": "busan",
+  "name": "부산",
+  "nationwide": true,
+  "order": 11,
+  "description": "부산 버스 (TAGO 도시코드 21). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 34.88,
+    "maxLat": 35.4,
+    "minLng": 128.76,
+    "maxLng": 129.31
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "21"
+    ]
+  },
+  "fares": "capital"
+}

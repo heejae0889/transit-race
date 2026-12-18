@@ -98,11 +98,15 @@ await insertAll('game_segments', segments, 1000);
 const { error: e3 } = await db.from('game_regions').update({ ...meta, generated_at: game.generatedAt, uploaded_at: new Date().toISOString() }).eq('id', game.regionId);
 if (e3) fail('지역 정보 바꾸기', e3);
 
-// 4. 확인: 공개 함수로 다시 읽어 개수 비교
-const { data: back, error: e4 } = await db.rpc('game_region_data', { rid: game.regionId });
-if (e4) fail('다시 읽기', e4);
-const ok = back && back.stops.length === stops.length && back.routes.length === routes.length;
-console.log(ok ? `✓ 올리기 끝 (판 ${game.generatedAt})` : `✗ 다시 읽은 개수가 달라요: 정류장 ${back?.stops.length}, 노선 ${back?.routes.length}`);
+// 4. 확인: 개수만 세어 비교 (경기처럼 큰 지역은 통째로 다시 읽으면 시간이 오래 걸린다)
+const count = async (table) => {
+  const { count: c, error } = await db.from(table).select('*', { count: 'exact', head: true }).eq('region_id', game.regionId);
+  if (error) fail(`${table} 개수 세기`, error);
+  return c;
+};
+const back = { stops: await count('game_stops'), routes: await count('game_routes'), segments: await count('game_segments') };
+const ok = back.stops === stops.length && back.routes === routes.length && back.segments === segments.length;
+console.log(ok ? `✓ 올리기 끝 (판 ${game.generatedAt})` : `✗ 다시 센 개수가 달라요: 정류장 ${back.stops}, 노선 ${back.routes}, 문제 구간 ${back.segments}`);
 process.exit(ok ? 0 : 1);
 
 /**

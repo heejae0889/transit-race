@@ -1,0 +1,22 @@
+{
+  "id": "gangwon",
+  "name": "강원",
+  "nationwide": true,
+  "order": 21,
+  "description": "강원 버스 (TAGO 도시코드 32). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 37.02,
+    "maxLat": 38.62,
+    "minLng": 127.08,
+    "maxLng": 129.37
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "32"
+    ]
+  },
+  "fares": "capital"
+}

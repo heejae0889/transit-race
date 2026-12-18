@@ -1,0 +1,22 @@
+{
+  "id": "ulsan",
+  "name": "울산",
+  "nationwide": true,
+  "order": 15,
+  "description": "울산 버스 (TAGO 도시코드 26). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 35.32,
+    "maxLat": 35.73,
+    "minLng": 128.95,
+    "maxLng": 129.47
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "26"
+    ]
+  },
+  "fares": "capital"
+}

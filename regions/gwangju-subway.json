@@ -1,0 +1,21 @@
+{
+  "id": "gwangju-subway",
+  "name": "광주 지하철",
+  "nationwide": true,
+  "order": 5,
+  "description": "광주 지하철: 지하철·경전철만 (OpenStreetMap). 버스는 시·도 지역에 있다",
+  "bbox": {
+    "minLat": 35.08,
+    "maxLat": 35.22,
+    "minLng": 126.76,
+    "maxLng": 126.95
+  },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "subway": {
+    "source": "osm",
+    "city": "gwangju",
+    "idPrefix": "광주:"
+  },
+  "fares": "capital"
+}

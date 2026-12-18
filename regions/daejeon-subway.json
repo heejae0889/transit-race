@@ -1,0 +1,21 @@
+{
+  "id": "daejeon-subway",
+  "name": "대전 지하철",
+  "nationwide": true,
+  "order": 4,
+  "description": "대전 지하철: 지하철·경전철만 (OpenStreetMap). 버스는 시·도 지역에 있다",
+  "bbox": {
+    "minLat": 36.25,
+    "maxLat": 36.42,
+    "minLng": 127.28,
+    "maxLng": 127.48
+  },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "subway": {
+    "source": "osm",
+    "city": "daejeon",
+    "idPrefix": "대전:"
+  },
+  "fares": "capital"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "gwangju",
+  "name": "광주",
+  "nationwide": true,
+  "order": 13,
+  "description": "광주 버스 (TAGO 도시코드 24). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 35.05,
+    "maxLat": 35.27,
+    "minLng": 126.64,
+    "maxLng": 127.02
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "24"
+    ]
+  },
+  "fares": "capital"
+}

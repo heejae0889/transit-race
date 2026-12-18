@@ -1,0 +1,22 @@
+{
+  "id": "gyeongbuk",
+  "name": "경북",
+  "nationwide": true,
+  "order": 26,
+  "description": "경북 버스 (TAGO 도시코드 37). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 35.57,
+    "maxLat": 37.56,
+    "minLng": 127.8,
+    "maxLng": 131.0
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "37"
+    ]
+  },
+  "fares": "capital"
+}

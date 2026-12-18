@@ -1,0 +1,22 @@
+{
+  "id": "chungnam",
+  "name": "충남",
+  "nationwide": true,
+  "order": 23,
+  "description": "충남 버스 (TAGO 도시코드 34). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 35.97,
+    "maxLat": 37.07,
+    "minLng": 125.98,
+    "maxLng": 127.65
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "34"
+    ]
+  },
+  "fares": "capital"
+}

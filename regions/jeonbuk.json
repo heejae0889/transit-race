@@ -1,0 +1,22 @@
+{
+  "id": "jeonbuk",
+  "name": "전북",
+  "nationwide": true,
+  "order": 24,
+  "description": "전북 버스 (TAGO 도시코드 35). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 35.28,
+    "maxLat": 36.16,
+    "minLng": 125.98,
+    "maxLng": 127.92
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "35"
+    ]
+  },
+  "fares": "capital"
+}

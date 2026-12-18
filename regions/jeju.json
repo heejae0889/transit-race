@@ -1,0 +1,22 @@
+{
+  "id": "jeju",
+  "name": "제주",
+  "nationwide": true,
+  "order": 28,
+  "description": "제주 버스 (TAGO 도시코드 39). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 33.1,
+    "maxLat": 33.58,
+    "minLng": 126.1,
+    "maxLng": 127.0
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "39"
+    ]
+  },
+  "fares": "capital"
+}

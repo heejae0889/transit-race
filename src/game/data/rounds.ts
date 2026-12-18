@@ -44,9 +44,10 @@ export async function fetchRound(db: SupabaseClient, seed: number): Promise<Roun
   const a = area as Area;
   const regions = a.regions ?? [];
   const data: RegionData = {
-    stops: a.stops,
-    routes: a.routes,
-    sources: Object.assign({}, ...regions.map((r) => r.sources)),
+    // 지역이 겹치는 곳(서울 버스 + 수도권 지하철, 경기 버스의 서울 구간 등)은 같은 id가 두 번 올 수 있다
+    stops: uniqueById(a.stops),
+    routes: uniqueById(a.routes),
+    sources: mergeSources(regions.map((r) => r.sources)),
     generatedAt: regions.map((r) => r.generatedAt).sort().at(-1) ?? '',
     regionId: regions.map((r) => r.id).join('+') || 'area',
     regionName: regions.length === 1 ? regions[0].name : '전국',
@@ -56,4 +57,16 @@ export async function fetchRound(db: SupabaseClient, seed: number): Promise<Roun
     fares: regions[0]?.fares ?? 'capital',
   };
   return { problem: problemFromSegments(data, seed, start, destination), data };
+}
+
+function uniqueById<T extends { id: string }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((x) => !seen.has(x.id) && (seen.add(x.id), true));
+}
+
+/** 출처를 종류별로 모은다: { bus: 'A', subway: 'B' } + { bus: 'C' } → { bus: 'A, C', subway: 'B' } */
+export function mergeSources(list: (Record<string, string> | undefined)[]): Record<string, string> {
+  const out: Record<string, string[]> = {};
+  for (const src of list) for (const [k, v] of Object.entries(src ?? {})) if (v && !(out[k] ??= []).includes(v)) out[k].push(v);
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.join(', ')]));
 }

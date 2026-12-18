@@ -140,7 +140,7 @@ const avgHeadway = data.busRoutes.filter((r) => r.headwayMin > 0).reduce((s, r, 
 console.log(`검사: ${config.name} (${file}, 수집 ${data.generatedAt})`);
 console.log(`  버스정류장 ${data.busStops.length} (미정차 ${virtualCount}) · 버스노선 ${data.busRoutes.length} (구간 ${totalSegments}, 평균 배차 ${avgHeadway.toFixed(1)}분)`);
 console.log(`  지하철역 ${subwayStations.length} · 출구 ${data.subwayExits.length}`);
-console.log(`  역별 출구: ${exitSummary.join(' / ') || '없음'}`);
+console.log(`  역별 출구: ${exitSummary.slice(0, 30).join(' / ') || '없음'}${exitSummary.length > 30 ? ` 외 ${exitSummary.length - 30}역` : ''}`);
 console.log('');
 const kinds = Object.keys(issues);
 if (!kinds.length) console.log('✓ 문제 없음');

@@ -1,0 +1,22 @@
+{
+  "id": "gyeongnam",
+  "name": "경남",
+  "nationwide": true,
+  "order": 27,
+  "description": "경남 버스 (TAGO 도시코드 38). 지하철은 따로 모은 지하철 지역에 있다",
+  "bbox": {
+    "minLat": 34.46,
+    "maxLat": 35.91,
+    "minLng": 127.57,
+    "maxLng": 129.22
+  },
+  "gamePadDeg": 0.01,
+  "stationPadDeg": 0.02,
+  "bus": {
+    "source": "tago",
+    "cityCodePrefixes": [
+      "38"
+    ]
+  },
+  "fares": "capital"
+}

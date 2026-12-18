@@ -1,0 +1,20 @@
+{
+  "id": "capital-subway",
+  "name": "수도권 지하철",
+  "nationwide": true,
+  "order": 1,
+  "description": "수도권 지하철: 지하철·경전철만 (OpenStreetMap). 버스는 시·도 지역에 있다",
+  "bbox": {
+    "minLat": 36.9,
+    "maxLat": 38.0,
+    "minLng": 126.35,
+    "maxLng": 127.8
+  },
+  "gamePadDeg": 0.006,
+  "stationPadDeg": 0.009,
+  "subway": {
+    "source": "osm",
+    "city": "capital"
+  },
+  "fares": "capital"
+}
