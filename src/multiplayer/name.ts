@@ -1,41 +1,66 @@
 // 내 닉네임: 브라우저에 저장해 두고 첫 화면(역 이름판)과 방에서 같이 쓴다
+//  - 직접 정한 닉네임이 있으면 그것
+//  - 없으면 게임에서는 "대중교통 레이스 1234" 같은 기본 닉네임 (숫자는 이 브라우저에서 계속 같다)
+//    첫 화면 역 이름판에는 그냥 "대중교통 레이스"라고만 보인다
 export const NAME_KEY = 'transit-race:name';
+const DEFAULT_KEY = 'transit-race:default-name';
 export const NAME_MAX = 16;
+export const BRAND_NAME = '대중교통 레이스';
 const CHANGE_EVENT = 'transit-race:name-change';
 
-export const defaultName = () => `대중교통 레이스 ${Math.floor(1000 + Math.random() * 9000)}`;
-// 예전 기본 닉네임 ("플레이어 1234")은 새 기본 닉네임으로 바꾼다
-const OLD_DEFAULT = /^플레이어 \d{4}$/;
+const makeDefault = () => `${BRAND_NAME} ${Math.floor(1000 + Math.random() * 9000)}`;
+// 직접 정한 닉네임이 아닌 것: 기본 닉네임 모양, 예전 기본 닉네임("플레이어 1234"), 이름판 글자 그대로
+const NOT_CUSTOM = /^(대중교통 레이스|플레이어)( \d{4})?$/;
 
 // 저장소를 못 쓰는 브라우저에서도 같은 값을 돌려주도록 기억해 둔다
-let memo: string | null = null;
+let memoCustom: string | null = null;
+let memoDefault: string | null = null;
 
-/** 저장된 닉네임. 없으면 기본 닉네임을 만들어 저장한다 (부를 때마다 같은 값) */
-export function loadName(): string {
+function read(key: string): string | null {
   try {
-    const saved = localStorage.getItem(NAME_KEY);
-    if (saved && !OLD_DEFAULT.test(saved)) return saved;
-    const d = memo ?? defaultName();
-    localStorage.setItem(NAME_KEY, d);
-    return d;
+    return localStorage.getItem(key);
   } catch {
-    memo ??= defaultName();
-    return memo;
+    return null;
   }
 }
 
-/** 닉네임 저장. 다듬은 값을 돌려준다 (빈 값이면 저장하지 않고 null) */
-export function saveName(name: string): string | null {
-  const n = name.trim().slice(0, NAME_MAX);
-  if (!n) return null;
-  memo = n;
+/** 직접 정한 닉네임 (없으면 null) */
+export function customName(): string | null {
+  const saved = read(NAME_KEY) ?? memoCustom;
+  return saved && !NOT_CUSTOM.test(saved) ? saved : null;
+}
+
+/** 이 브라우저의 기본 닉네임 ("대중교통 레이스 1234") */
+function defaultName(): string {
+  const saved = read(DEFAULT_KEY) ?? memoDefault;
+  if (saved) return saved;
+  memoDefault = makeDefault();
   try {
-    localStorage.setItem(NAME_KEY, n);
+    localStorage.setItem(DEFAULT_KEY, memoDefault);
+  } catch {
+    /* 저장소를 못 쓰는 브라우저 */
+  }
+  return memoDefault;
+}
+
+/** 게임에서 쓰는 닉네임 */
+export function loadName(): string {
+  return customName() ?? defaultName();
+}
+
+/** 닉네임 저장. 비우거나 기본 닉네임 모양이면 직접 정한 닉네임을 지운다. 게임에서 쓸 닉네임을 돌려준다 */
+export function saveName(name: string): string {
+  const n = name.trim().slice(0, NAME_MAX);
+  const custom = n && !NOT_CUSTOM.test(n) ? n : null;
+  memoCustom = custom;
+  try {
+    if (custom) localStorage.setItem(NAME_KEY, custom);
+    else localStorage.removeItem(NAME_KEY);
   } catch {
     /* 저장소를 못 쓰는 브라우저: memo만 쓴다 */
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
-  return n;
+  return loadName();
 }
 
 /** 닉네임이 바뀌면 알려 준다 (다른 탭에서 바꿔도) */

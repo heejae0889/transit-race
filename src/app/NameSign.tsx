@@ -1,11 +1,10 @@
 'use client';
 
-// 첫 화면 역 이름판 가운데: 내 닉네임. 더블클릭하면 바꿀 수 있다
+// 첫 화면 역 이름판 가운데: 직접 정한 닉네임 (안 정했으면 "대중교통 레이스"). 더블클릭하면 바꿀 수 있다
 import { useState, useSyncExternalStore } from 'react';
-import { loadName, NAME_MAX, saveName, subscribeName } from '@/multiplayer/name';
+import { BRAND_NAME, customName, NAME_MAX, saveName, subscribeName } from '@/multiplayer/name';
 
-// 서버에서 그릴 때(닉네임을 아직 모를 때) 보이는 글자
-const SERVER_NAME = '대중교통 레이스';
+const signName = () => customName() ?? BRAND_NAME;
 
 /** 글자 수가 많으면 글씨를 줄여 이름판 한 줄에 들어가게 */
 function nameSize(text: string) {
@@ -14,7 +13,7 @@ function nameSize(text: string) {
 }
 
 export default function NameSign({ className }: { className: string }) {
-  const name = useSyncExternalStore(subscribeName, loadName, () => SERVER_NAME);
+  const name = useSyncExternalStore(subscribeName, signName, () => BRAND_NAME);
   const [draft, setDraft] = useState<string | null>(null); // 고치는 중이면 입력 중인 글자
 
   const start = () => setDraft(name);

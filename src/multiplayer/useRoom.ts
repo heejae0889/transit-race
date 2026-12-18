@@ -93,8 +93,7 @@ export function useRoom(code: string, initialRound: { seed: number; startAt: num
 
   const setName = useCallback(
     (name: string) => {
-      const n = saveName(name);
-      if (n) update({ name: n });
+      update({ name: saveName(name) });
     },
     [update],
   );
