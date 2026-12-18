@@ -93,6 +93,7 @@ export default memo(function ChatPanel({ lines, onSubmit }: Props) {
         value={text}
         maxLength={CHAT_MAX_LEN}
         aria-label="채팅"
+        placeholder={focused ? '' : 'Enter로 채팅'}
         onChange={(e) => setText(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -110,7 +111,7 @@ export default memo(function ChatPanel({ lines, onSubmit }: Props) {
             send();
           }
         }}
-        className={`w-full shrink-0 rounded-full px-4 py-2 text-sm text-white outline-none backdrop-blur ${
+        className={`w-full shrink-0 rounded-full px-4 py-2 text-sm text-white outline-none backdrop-blur placeholder:text-white/35 ${
           focused ? 'bg-black/75 ring-1 ring-white/40' : 'bg-black/45'
         }`}
       />
